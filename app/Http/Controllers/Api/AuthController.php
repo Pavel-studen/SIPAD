@@ -9,6 +9,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -39,7 +41,7 @@ class AuthController extends Controller
     /**
      * Handle the Google OAuth callback (via code or token).
      */
-    public function googleCallback(Request $request): JsonResponse
+    public function googleCallback(Request $request)
     {
         $code = $request->input('code');
         $token = $request->input('token') ?? $request->input('access_token');
@@ -116,9 +118,22 @@ class AuthController extends Controller
 
         $user->save();
 
-        \Illuminate\Support\Facades\Auth::login($user);
+        // 5. Jika callback berasal dari web, arahkan kembali ke aplikasi Android.
+        if ($request->routeIs('auth.google.callback.web')) {
+            $exchangeCode = Str::random(64);
 
-        // 5. Generate Personal Access Token Sanctum
+            Cache::put(
+                'sso_exchange:'.hash('sha256', $exchangeCode),
+                $user->id,
+                now()->addMinutes(2)
+            );
+
+            return redirect()->away(
+                'com.example.sipad://auth/callback?code='.urlencode($exchangeCode)
+            );
+        }
+
+        // 6. Callback API tetap menghasilkan JSON dan token Sanctum.
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return response()->json([
@@ -154,6 +169,49 @@ class AuthController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Berhasil logout, token telah dihapus.',
+        ]);
+    }
+
+    /**
+     * Exchange temporary SSO code for Sanctum token.
+     */
+    public function exchangeCode(Request $request): JsonResponse
+    {
+        $request->validate([
+            'code' => ['required', 'string'],
+        ]);
+
+        $code = $request->input('code');
+
+        $cacheKey = 'sso_exchange:'.hash('sha256', $code);
+
+        // Mengambil sekaligus menghapus kode agar hanya bisa digunakan sekali.
+        $userId = Cache::pull($cacheKey);
+
+        if (! $userId) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kode autentikasi tidak valid atau sudah kedaluwarsa.',
+            ], 401);
+        }
+
+        $user = User::find($userId);
+
+        if (! $user || $user->status !== 'active') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akun tidak ditemukan atau sudah tidak aktif.',
+            ], 403);
+        }
+
+        $token = $user->createToken('android-auth-token')->plainTextToken;
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Autentikasi SIPAD berhasil.',
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'user' => new UserResource($user->load('studentProfile')),
         ]);
     }
 }
