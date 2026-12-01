@@ -39,6 +39,10 @@ class StaffAdminPortalUiTest extends TestCase
         $this->get('/lecturer/access')->assertStatus(200)->assertSee('initialSection: "dosen-user"', false);
         $this->get('/dosen/bypass')->assertStatus(200)->assertSee('initialSection: "dosen-bypass"', false);
         $this->get('/lecturer/bypass')->assertStatus(200)->assertSee('initialSection: "dosen-bypass"', false);
+        $this->get('/dosen/mahasiswa')->assertStatus(200)->assertSee('initialSection: "dosen-students"', false);
+        $this->get('/dosen/result')->assertStatus(200)->assertSee('initialSection: "dosen-result"', false);
+        $this->get('/dosen/hasil-pengacakan')->assertStatus(200)->assertSee('initialSection: "dosen-result"', false);
+        $this->get('/lecturer/result')->assertStatus(200)->assertSee('initialSection: "dosen-result"', false);
         $this->get('/dosen/pengaduan')->assertStatus(200)->assertSee('initialSection: "dosen-complaints"', false);
         $this->get('/dosen/pengaduan/1')->assertStatus(200)->assertSee('initialSection: "dosen-complaint-detail"', false);
 
@@ -243,7 +247,7 @@ class StaffAdminPortalUiTest extends TestCase
 
         // Create exclusive bypass team
         $mhsBypass = User::factory()->student()->create(['email' => 'gemastik.satu@mail.ugm.ac.id']);
-        $this->postJson('/api/v1/teams/exclusive', [
+        $resTeam1 = $this->postJson('/api/v1/teams/exclusive', [
             'team_name' => 'Tim GEMASTIK UI',
             'team_type' => 'external',
             'project_associate' => 'GEMASTIK - Software Development',
@@ -251,5 +255,76 @@ class StaffAdminPortalUiTest extends TestCase
         ])
             ->assertStatus(201)
             ->assertJsonPath('data.is_locked', true);
+
+        $team1Id = (int) $resTeam1->json('data.id');
+
+        // Creating a second exclusive team should not collide on project_owner unique constraint
+        $mhsBypass2 = User::factory()->student()->create(['email' => 'lidm.dua@mail.ugm.ac.id']);
+        $this->postJson('/api/v1/teams/exclusive', [
+            'team_name' => 'Tim LIDM Dua',
+            'team_type' => 'external',
+            'project_associate' => 'LIDM - Inovasi Teknologi Digital Pendidikan',
+            'members' => [['user_id' => $mhsBypass2->id]],
+        ])
+            ->assertStatus(201);
+
+        // Delete first exclusive team and release its members
+        $this->deleteJson("/api/v1/teams/{$team1Id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.deleted_team_id', $team1Id);
+
+        $this->assertDatabaseMissing('teams', ['id' => $team1Id]);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $mhsBypass->id,
+            'team_id' => null,
+            'is_bypass' => false,
+        ]);
+    }
+
+    public function test_practitioner_and_lecturer_can_verify_student_profile_and_delete_team_is_restricted(): void
+    {
+        $lecturer = User::factory()->lecturer()->create();
+        $practitioner = User::factory()->practitioner()->create();
+        $student = User::factory()->student()->create(['name' => 'Mahasiswa Verifikasi']);
+        $rolePm = Role::where('code', 'PM')->firstOrFail();
+
+        StudentProfile::create([
+            'user_id' => $student->id,
+            'nim' => '22/500099/SV/21099',
+            'role_1_id' => $rolePm->id,
+        ]);
+
+        StudentRoleEvaluation::create([
+            'user_id' => $student->id,
+            'score_role_1' => 85.0,
+            'recommended_score' => 85.0,
+            'recommended_role_id' => $rolePm->id,
+            'final_role_id' => $rolePm->id,
+            'is_overridden' => false,
+            'is_locked' => false,
+        ]);
+
+        // Practitioner verifies student profile
+        Sanctum::actingAs($practitioner);
+        $this->postJson("/api/v1/evaluations/{$student->id}/verify", [
+            'note' => 'Portofolio terverifikasi baik',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_verified', true)
+            ->assertJsonPath('data.is_locked', false);
+
+        // Evaluation listing reports is_verified = true while is_locked remains false
+        $this->getJson('/api/v1/evaluations?search=22/500099')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.is_verified', true)
+            ->assertJsonPath('data.0.is_locked', false);
+
+        // Practitioner cannot delete a team
+        $team = Team::create(['team_type' => 'external', 'is_locked' => true]);
+        $this->deleteJson("/api/v1/teams/{$team->id}")->assertStatus(403);
+
+        // Lecturer can delete the team
+        Sanctum::actingAs($lecturer);
+        $this->deleteJson("/api/v1/teams/{$team->id}")->assertStatus(200);
     }
 }

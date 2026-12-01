@@ -550,42 +550,51 @@ function renderMasterAdminAddModal(state) {
             </div>
 
             <div class="space-y-3">
-                <div>
+                <div class="relative">
                     <label for="madmin-name-input" class="sr-only">Nama Dosen</label>
+                    <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2">
+                        ${uiIcons.userEdit('w-4 h-4 text-[#308242]')}
+                    </span>
                     <input
                         id="madmin-name-input"
                         type="text"
                         data-input="madmin-name"
                         value="${escapeHtml(m.form.name || '')}"
                         placeholder="Nama Dosen"
-                        class="w-full min-h-[42px] px-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
+                        class="w-full min-h-[42px] pl-10 pr-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
                     />
                 </div>
-                <div>
+                <div class="relative">
                     <label for="madmin-email-input" class="sr-only">Email Dosen</label>
+                    <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2">
+                        ${uiIcons.envelope('w-4 h-4 text-[#308242]')}
+                    </span>
                     <input
                         id="madmin-email-input"
                         type="email"
                         data-input="madmin-email"
                         value="${escapeHtml(m.form.email || '')}"
                         placeholder="Email Dosen (contoh: dosen@mail.ugm.ac.id)"
-                        class="w-full min-h-[42px] px-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
+                        class="w-full min-h-[42px] pl-10 pr-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
                     />
                 </div>
-                <div>
+                <div class="relative">
                     <label for="madmin-nip-input" class="sr-only">NIP Dosen</label>
+                    <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2">
+                        ${uiIcons.hashtag('w-4 h-4 text-[#308242]')}
+                    </span>
                     <input
                         id="madmin-nip-input"
                         type="text"
                         data-input="madmin-nip"
                         value="${escapeHtml(m.form.nip || '')}"
                         placeholder="NIP Dosen"
-                        class="w-full min-h-[42px] px-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
+                        class="w-full min-h-[42px] pl-10 pr-3.5 border-[1.5px] border-[#8DD99D] focus:border-[#308242] rounded-[5px] text-[16px] sm:text-[13.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none"
                     />
                 </div>
             </div>
 
-            <div class="flex justify-end pt-1">
+            <div class="flex justify-start pt-1">
                 <button
                     type="button"
                     data-action="madmin-submit-add"
@@ -996,6 +1005,540 @@ function renderDosenAssignAsprakModal(state) {
     `;
 }
 
+function renderGreenTeamDetailModal(modal, state) {
+    const scope = modal.scope || 'dosen';
+    const isDosen = scope === 'dosen';
+    const teams = isDosen ? state.dosen.teams : state.practitioner.teams;
+    const complaints = isDosen ? state.dosen.complaints : state.practitioner.complaints;
+    const team = (teams || []).find((t) => Number(t.id) === Number(modal.teamId));
+    if (!team) return '';
+
+    const members = Array.isArray(team.members) ? team.members : [];
+    const roleSections = [
+        { code: 'PM', label: 'Project Manager' },
+        { code: 'UIUX', label: 'UI/UX' },
+        { code: 'FE', label: 'Front End' },
+        { code: 'BE', label: 'Back End' },
+    ];
+    const teamComplaints = (complaints || []).filter((c) => Number(c.team_id) === Number(team.id));
+    const openComplaintAction = isDosen ? 'dosen-open-complaint' : 'practitioner-open-complaint';
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[820px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+        >
+            <div class="px-6 py-4 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
+                <h2 class="text-[20px] font-bold text-[#486284]">Detail Kelompok ${team.id}</h2>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-5 sm:p-6 overflow-y-auto sipad-scroll-green grid grid-cols-1 md:grid-cols-2 gap-6 flex-1">
+                <!-- Left Column: Project & Complaints -->
+                <div class="space-y-4">
+                    <div class="space-y-2.5">
+                        <div class="space-y-1">
+                            <p class="text-[12px] font-semibold text-[#486284]">Nama Project</p>
+                            <div class="border border-[#72C384] rounded-[4px] px-3 py-2 text-[12.5px] text-[#1E293B] bg-white">
+                                ${escapeHtml(team.project?.project_name || '-')}
+                            </div>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[12px] font-semibold text-[#486284]">Project Owner</p>
+                            <div class="border border-[#72C384] rounded-[4px] px-3 py-2 text-[12.5px] text-[#1E293B] bg-white">
+                                ${escapeHtml(team.project?.owner_display_name || team.project?.owner?.name || '-')}
+                            </div>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[12px] font-semibold text-[#486284]">Mitra Project</p>
+                            <div class="border border-[#72C384] rounded-[4px] px-3 py-2 text-[12.5px] text-[#1E293B] bg-white">
+                                ${escapeHtml(team.project?.project_associate || '-')}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            data-action="${scope}-open-project-edit"
+                            data-team-id="${team.id}"
+                            class="inline-flex items-center gap-1.5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] px-3.5 min-h-[34px] rounded-[4px] cursor-pointer transition"
+                        >
+                            ${uiIcons.pencil('w-3.5 h-3.5 text-white')}
+                            <span>Edit</span>
+                        </button>
+                    </div>
+
+                    <div class="space-y-2 pt-1">
+                        <h3 class="text-[14px] font-bold text-[#486284]">Pengaduan</h3>
+                        ${teamComplaints.length > 0 ? `
+                            <div class="space-y-2 max-h-[220px] overflow-y-auto sipad-scroll-green pr-1">
+                                ${teamComplaints.map((c) => {
+                                    const parsed = parseComplaintText(c.description);
+                                    const repRole = members.find((m) => Number(m.user_id) === Number(c.reported?.id))?.role?.code || 'MHS';
+                                    return `
+                                        <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[5px] p-3 space-y-1.5">
+                                            <p class="text-[11.5px] font-bold text-[#181C1F]">
+                                                ${escapeHtml(repRole)} - ${escapeHtml(c.reported?.name || '-')} (${escapeHtml(c.reported?.nim || '-')})
+                                            </p>
+                                            <p class="text-[11.5px] text-[#1E293B] line-clamp-2">${escapeHtml(parsed.details)}</p>
+                                            <div class="flex items-center justify-between gap-2 pt-0.5">
+                                                <span class="text-[11.5px] font-bold text-[#181C1F] truncate">${escapeHtml(parsed.reason)}</span>
+                                                <button
+                                                    type="button"
+                                                    data-action="${openComplaintAction}"
+                                                    data-complaint-id="${c.id}"
+                                                    title="Lihat Detail Pengaduan"
+                                                    class="w-7 h-7 rounded-[4px] bg-white hover:bg-[#F3FBF5] flex items-center justify-center shrink-0 cursor-pointer"
+                                                >
+                                                    ${uiIcons.fileText('w-3.5 h-3.5 text-[#308242]')}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        ` : `
+                            <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[5px] min-h-[78px] p-3 flex items-end justify-end">
+                                <span class="w-7 h-7 rounded-[4px] bg-white/80 flex items-center justify-center text-[#308242]">
+                                    ${uiIcons.fileText('w-3.5 h-3.5 text-[#308242]')}
+                                </span>
+                            </div>
+                        `}
+                    </div>
+                </div>
+
+                <!-- Right Column: Members & Asprak -->
+                <div class="space-y-3 md:border-l md:border-[#D7EFE0] md:pl-6">
+                    ${roleSections.map((sec) => {
+                        const matched = members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === sec.code);
+                        const memberNames = matched.map((m) => m.name || m.email).join(', ') || '-';
+                        return `
+                            <div class="space-y-1">
+                                <p class="text-[12px] font-bold text-[#486284]">${escapeHtml(sec.label)}</p>
+                                <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[4px] px-3 py-2 flex items-center gap-2 text-[12.5px] font-medium text-[#181C1F]">
+                                    ${roleIcon(sec.code, 'w-4 h-4 text-[#308242] shrink-0')}
+                                    <span class="truncate">${escapeHtml(memberNames)}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+
+                    <div class="space-y-1 pt-2 border-t border-[#D7EFE0]">
+                        <p class="text-[12px] font-bold text-[#486284]">Asisten Praktikum</p>
+                        <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[4px] px-3 py-2 flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-2 text-[12.5px] font-medium text-[#181C1F] min-w-0">
+                                ${uiIcons.userOutline('w-4 h-4 text-[#308242] shrink-0')}
+                                <span class="truncate">${escapeHtml(team.supervisor?.name || team.supervisor?.email || '-')}</span>
+                            </span>
+                            ${isDosen ? `
+                                <button
+                                    type="button"
+                                    data-action="dosen-open-assign-from-team"
+                                    data-team-id="${team.id}"
+                                    class="inline-flex items-center gap-1 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[11.5px] px-2.5 py-1 rounded-[4px] cursor-pointer shrink-0"
+                                >
+                                    ${uiIcons.pencil('w-3 h-3 text-white')}
+                                    <span>Edit</span>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3.5 border-t border-[#B7E1C1] flex justify-end shrink-0 bg-white">
+                <button
+                    type="button"
+                    data-action="close-modal"
+                    class="inline-flex items-center gap-1.5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] px-5 min-h-[38px] rounded-[5px] cursor-pointer"
+                >
+                    ${uiIcons.check('w-3.5 h-3.5 text-white')}
+                    <span>Selesai</span>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderGreenProjectEditModal(modal, state) {
+    const scope = modal.scope || 'dosen';
+    const isDosen = scope === 'dosen';
+    const form = isDosen ? state.dosen.projectForm : state.practitioner.projectForm;
+    const submitting = isDosen ? state.dosen.projectSubmitting : state.practitioner.projectSubmitting;
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[500px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:p-7 space-y-4 animate-modal-in"
+        >
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h2 class="text-[19px] font-bold text-[#486284]">INPUT DETAIL PROYEK</h2>
+                    <p class="text-[11.5px] text-[#5F7693] mt-1">
+                        *Silakan ketik manual detail proyek yang dibawa oleh Mitra / Project Owner untuk kelas PAD.
+                    </p>
+                </div>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="space-y-3">
+                <div class="space-y-1">
+                    <label for="${scope}-modal-pname" class="block text-[12px] font-bold text-[#308242]">1. Nama Proyek</label>
+                    <input
+                        id="${scope}-modal-pname"
+                        type="text"
+                        data-input="${scope}-project-name"
+                        value="${escapeHtml(form.project_name || '')}"
+                        placeholder="Type nama proyek (misal: E-Commerce Smart Village)"
+                        class="w-full min-h-[40px] px-3 border border-[#72C384] focus:border-[#308242] rounded-[5px] text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                </div>
+                <div class="space-y-1">
+                    <label for="${scope}-modal-powner" class="block text-[12px] font-bold text-[#308242]">2. Project Owner (PO)</label>
+                    <input
+                        id="${scope}-modal-powner"
+                        type="text"
+                        data-input="${scope}-project-owner"
+                        value="${escapeHtml(form.project_owner_name || '')}"
+                        placeholder="Type nama PO (misal: Ir. Hendra S.T., M.Eng.)"
+                        class="w-full min-h-[40px] px-3 border border-[#72C384] focus:border-[#308242] rounded-[5px] text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                </div>
+                <div class="space-y-1">
+                    <label for="${scope}-modal-passoc" class="block text-[12px] font-bold text-[#308242]">3. Nama Mitra Proyek</label>
+                    <input
+                        id="${scope}-modal-passoc"
+                        type="text"
+                        data-input="${scope}-project-associate"
+                        value="${escapeHtml(form.project_associate || '')}"
+                        placeholder="Type nama mitra/perusahaan (misal: PT. Digital Solusindo)"
+                        class="w-full min-h-[40px] px-3 border border-[#72C384] focus:border-[#308242] rounded-[5px] text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-1">
+                <button type="button" data-action="close-modal" class="min-h-[38px] px-4 border border-[#72C384] text-[#486284] font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="${scope}-save-project"
+                    ${submitting ? 'disabled' : ''}
+                    class="min-h-[38px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[5px] shadow-xs cursor-pointer disabled:opacity-60"
+                >
+                    ${submitting ? 'Menyimpan...' : 'Simpan Detail Proyek'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenDeleteTeamModal(modal, busy) {
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[460px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
+        >
+            <div class="mx-auto w-14 h-14 rounded-full bg-[#C5E9CD] flex items-center justify-center">
+                ${uiIcons.lockClosed('w-7 h-7 text-[#308242]')}
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="text-[19px] sm:text-[21px] font-bold text-[#486284]">Konfirmasi Hapus Tim</h2>
+                <p class="text-[13.5px] text-[#5F7693]">
+                    Apakah Anda yakin ingin menghapus tim${modal.teamName ? ` <strong>${escapeHtml(modal.teamName)}</strong>` : ''}?
+                </p>
+            </div>
+            <div class="flex items-center justify-center gap-4 pt-1">
+                <button type="button" data-action="close-modal" class="min-w-[100px] min-h-[40px] px-4 border border-[#8DD99D] hover:border-[#308242] text-[#486284] font-semibold text-[13px] rounded-[5px] cursor-pointer">
+                    Tidak
+                </button>
+                <button
+                    type="button"
+                    data-action="dosen-confirm-delete-team"
+                    data-team-id="${modal.teamId}"
+                    ${busy ? 'disabled' : ''}
+                    class="min-w-[100px] min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${busy ? 'Menghapus...' : 'Iya'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderConfirmOverrideModal(modal, state) {
+    const scope = modal.scope || 'practitioner';
+    const busy = scope === 'dosen' ? state.dosen.studentSaving : state.practitioner.saving;
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[460px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
+        >
+            <div class="mx-auto w-14 h-14 rounded-full bg-[#C5E9CD] flex items-center justify-center">
+                ${uiIcons.exclamationCircle('w-8 h-8 text-[#308242]')}
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="text-[19px] sm:text-[21px] font-bold text-[#486284]">Konfirmasi Perubahan Peran</h2>
+                <p class="text-[13.5px] text-[#5F7693]">
+                    Apakah Anda yakin ingin mengubah peran mahasiswa <strong>${escapeHtml(modal.studentName || '')}</strong> menjadi <strong>${escapeHtml(modal.roleLabel || '')}</strong>?
+                </p>
+            </div>
+            <div class="flex items-center justify-center gap-4 pt-1">
+                <button type="button" data-action="close-modal" class="min-w-[100px] min-h-[40px] px-4 border border-[#8DD99D] text-[#486284] font-semibold text-[13px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="${scope}-confirm-override-save"
+                    ${busy ? 'disabled' : ''}
+                    class="min-w-[120px] min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${busy ? 'Menyimpan...' : 'Ya, Ubah'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenArchivalModal(state) {
+    const ar = state.dosen.archival;
+    const list = Array.isArray(ar.list) ? ar.list : [];
+    const allSelected = list.length > 0 && list.every((s) => ar.selectedIds.has(Number(s.user_id)));
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[680px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+        >
+            <div class="px-5 py-3.5 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
+                <div>
+                    <h2 class="text-[18px] font-bold text-[#486284]">Pengarsipan Data Mahasiswa</h2>
+                    <p class="text-[11.5px] text-[#5F7693]">Filter berdasarkan angkatan/tahun ajaran lalu arsipkan akun mahasiswa yang telah selesai PAD.</p>
+                </div>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-5 space-y-3 overflow-y-auto sipad-scroll-green flex-1">
+                <div class="grid grid-cols-1 sm:grid-cols-[150px_1fr_auto] gap-2">
+                    <input
+                        type="text"
+                        data-input="archival-year"
+                        value="${escapeHtml(ar.year || '')}"
+                        placeholder="Angkatan (mis: 2022)"
+                        class="min-h-[38px] px-3 border border-[#72C384] rounded-[5px] text-[12.5px] text-[#1E293B]"
+                    />
+                    <input
+                        type="search"
+                        data-input="archival-search"
+                        value="${escapeHtml(ar.search || '')}"
+                        placeholder="Cari nama atau NIM..."
+                        class="min-h-[38px] px-3 border border-[#72C384] rounded-[5px] text-[12.5px] text-[#1E293B]"
+                    />
+                    <button
+                        type="button"
+                        data-action="archival-refresh"
+                        class="min-h-[38px] px-4 bg-[#EAF6EC] hover:bg-[#D5EEDC] border border-[#72C384] text-[#308242] font-semibold text-[12.5px] rounded-[5px] cursor-pointer"
+                    >
+                        Filter
+                    </button>
+                </div>
+
+                ${ar.loading ? `
+                    <div class="py-10 text-center text-[13px] text-[#5F7693]">Memuat mahasiswa aktif...</div>
+                ` : `
+                    <div class="border border-[#B7E1C1] rounded-[6px] overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-[#AEE2BA] text-[#143D20] text-[11.5px] font-bold">
+                                <tr>
+                                    <th class="py-2 px-3 w-[40px]">
+                                        <input type="checkbox" data-action="archival-toggle-all" ${allSelected ? 'checked' : ''} class="accent-[#308242] w-4 h-4 cursor-pointer" />
+                                    </th>
+                                    <th class="py-2 px-3">NIM</th>
+                                    <th class="py-2 px-3">Nama Mahasiswa</th>
+                                    <th class="py-2 px-3">Angkatan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${list.length > 0 ? list.map((s) => `
+                                    <tr class="border-b border-[#E2F3E7] last:border-b-0 bg-white hover:bg-[#F3FBF5]">
+                                        <td class="py-2 px-3">
+                                            <input type="checkbox" data-action="archival-toggle-one" data-user-id="${s.user_id}" ${ar.selectedIds.has(Number(s.user_id)) ? 'checked' : ''} class="accent-[#308242] w-4 h-4 cursor-pointer" />
+                                        </td>
+                                        <td class="py-2 px-3 text-[12px] tabular-nums text-[#334155]">${escapeHtml(s.nim || '-')}</td>
+                                        <td class="py-2 px-3 text-[12.5px] font-medium text-[#1E293B]">${escapeHtml(s.name || s.email)}</td>
+                                        <td class="py-2 px-3 text-[12px] text-[#5F7693]">${escapeHtml(s.angkatan || '-')}</td>
+                                    </tr>
+                                `).join('') : `
+                                    <tr>
+                                        <td colspan="4" class="py-8 text-center text-[12.5px] text-[#64748B]">Tidak ada mahasiswa aktif ditemukan.</td>
+                                    </tr>
+                                `}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-[#B7E1C1] flex items-center justify-between gap-3 shrink-0 bg-white">
+                <span class="text-[12px] text-[#5F7693]">${ar.selectedIds.size} mahasiswa dipilih</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" data-action="close-modal" class="min-h-[38px] px-4 border border-[#72C384] text-[#486284] font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                        Tutup
+                    </button>
+                    <button
+                        type="button"
+                        data-action="archival-submit"
+                        ${ar.selectedIds.size === 0 || ar.saving ? 'disabled' : ''}
+                        class="min-h-[38px] px-4 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer disabled:opacity-55"
+                    >
+                        ${ar.saving ? 'Mengarsipkan...' : 'Arsipkan Terpilih'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenSkillsModal(state) {
+    const sm = state.dosen.skillsModal;
+    const roles = Array.isArray(state.dosen.roles) ? state.dosen.roles : [];
+    const activeRole = roles.find((r) => Number(r.id) === Number(sm.roleId)) || roles[0] || null;
+    const skills = Array.isArray(activeRole?.skills) ? activeRole.skills : [];
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[540px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+        >
+            <div class="px-5 py-3.5 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
+                <h2 class="text-[18px] font-bold text-[#486284]">Kelola Master Skillset Peran</h2>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto sipad-scroll-green flex-1">
+                <div class="flex flex-wrap gap-1.5">
+                    ${roles.map((r) => `
+                        <button
+                            type="button"
+                            data-action="skills-pick-role"
+                            data-role-id="${r.id}"
+                            class="px-3 py-1.5 rounded-[5px] text-[12px] font-semibold cursor-pointer border ${Number(activeRole?.id) === Number(r.id) ? 'bg-[#308242] text-white border-[#308242]' : 'bg-white text-[#486284] border-[#8DD99D]'}"
+                        >
+                            ${escapeHtml(r.name)}
+                        </button>
+                    `).join('')}
+                </div>
+
+                <div class="flex gap-2">
+                    <input
+                        type="text"
+                        data-input="skills-new-name"
+                        value="${escapeHtml(sm.newSkillName || '')}"
+                        placeholder="Nama skillset baru..."
+                        class="flex-1 min-h-[38px] px-3 border border-[#72C384] rounded-[5px] text-[13px] text-[#1E293B]"
+                    />
+                    <button
+                        type="button"
+                        data-action="skills-add-submit"
+                        ${sm.saving ? 'disabled' : ''}
+                        class="min-h-[38px] px-4 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                    >
+                        + Tambah
+                    </button>
+                </div>
+
+                <div class="space-y-1.5 max-h-[250px] overflow-y-auto sipad-scroll-green">
+                    ${skills.length > 0 ? skills.map((sk) => `
+                        <div class="flex items-center justify-between gap-2 bg-[#F3FBF5] border border-[#C5E9CD] rounded-[5px] px-3 py-2 text-[12.5px] text-[#1E293B]">
+                            <span>${escapeHtml(sk.name)}</span>
+                            <button
+                                type="button"
+                                data-action="skills-delete-item"
+                                data-skill-id="${sk.id}"
+                                class="text-rose-600 hover:text-rose-800 text-[11.5px] font-semibold cursor-pointer"
+                            >
+                                Hapus
+                            </button>
+                        </div>
+                    `).join('') : '<p class="text-[12.5px] text-[#64748B]">Belum ada skillset untuk peran ini.</p>'}
+                </div>
+            </div>
+
+            <div class="px-5 py-3 border-t border-[#B7E1C1] flex justify-end shrink-0">
+                <button type="button" data-action="close-modal" class="min-h-[38px] px-5 bg-[#308242] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Selesai
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenTermsModal(state) {
+    const tm = state.dosen.termsModal;
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[480px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 space-y-4 animate-modal-in"
+        >
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-[18px] font-bold text-[#486284]">Syarat Pendaftaran & Tahun Ajaran</h2>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="space-y-3">
+                <div class="space-y-1">
+                    <label for="terms-academic-year" class="block text-[12px] font-bold text-[#308242]">Tahun Ajaran Aktif</label>
+                    <input
+                        id="terms-academic-year"
+                        type="text"
+                        data-input="terms-academic-year"
+                        value="${escapeHtml(tm.academicYear || '')}"
+                        placeholder="2026/2027"
+                        class="w-full min-h-[38px] px-3 border border-[#72C384] rounded-[5px] text-[13px] text-[#1E293B]"
+                    />
+                </div>
+                <div class="space-y-1">
+                    <label for="terms-text" class="block text-[12px] font-bold text-[#308242]">Informasi & Syarat Pendaftaran</label>
+                    <textarea
+                        id="terms-text"
+                        rows="3"
+                        data-input="terms-text"
+                        placeholder="Contoh: Mahasiswa wajib melampirkan tautan portofolio aktif dan mengisi minimal 1 skillset."
+                        class="w-full px-3 py-2 border border-[#72C384] rounded-[5px] text-[13px] text-[#1E293B]"
+                    >${escapeHtml(tm.terms || '')}</textarea>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" data-action="close-modal" class="min-h-[38px] px-4 border border-[#72C384] text-[#486284] font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="dosen-save-terms"
+                    ${tm.saving ? 'disabled' : ''}
+                    class="min-h-[38px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${tm.saving ? 'Menyimpan...' : 'Simpan'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
 export function renderModal(state) {
     if (!state.modal) return '';
 
@@ -1022,11 +1565,32 @@ export function renderModal(state) {
         case 'dosen-confirm-bypass':
             dialogHtml = renderDosenConfirmModal('bypass', state.dosen.busyAction === 'bypass');
             break;
+        case 'dosen-confirm-delete-team':
+            dialogHtml = renderDosenDeleteTeamModal(state.modal, state.dosen.busyAction === 'delete-team');
+            break;
         case 'dosen-calendar':
             dialogHtml = renderDosenCalendarModal(state);
             break;
         case 'dosen-assign-asprak':
             dialogHtml = renderDosenAssignAsprakModal(state);
+            break;
+        case 'green-team-detail':
+            dialogHtml = renderGreenTeamDetailModal(state.modal, state);
+            break;
+        case 'green-project-edit':
+            dialogHtml = renderGreenProjectEditModal(state.modal, state);
+            break;
+        case 'confirm-override':
+            dialogHtml = renderConfirmOverrideModal(state.modal, state);
+            break;
+        case 'dosen-archival':
+            dialogHtml = renderDosenArchivalModal(state);
+            break;
+        case 'dosen-skills':
+            dialogHtml = renderDosenSkillsModal(state);
+            break;
+        case 'dosen-terms':
+            dialogHtml = renderDosenTermsModal(state);
             break;
         case 'role-congrats':
             dialogHtml = renderRoleCongratsModal(state.modal);

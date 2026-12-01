@@ -3,8 +3,6 @@ import {
     flower6Petal,
     flower8Petal,
     flowerStar6Petal,
-    renderPerspectiveGridLeft,
-    renderPerspectiveGridRight,
     uiIcons,
 } from '../icons.js';
 import { escapeHtml, roleDisplayTag } from '../utils.js';
@@ -19,22 +17,23 @@ export function isGreenPortalTab(activeTab = '') {
 
 function getHeaderIdentity(state) {
     const user = state.user;
-    if (!user) return { name: 'Pengguna', label: 'Akun' };
+    if (!user) return { name: 'Pengguna', label: 'Akun', mobileSub: 'Akun' };
 
     const name = user.name || 'Nama Pengguna';
     const userRole = String(user.user_role || user.role || 'student').toLowerCase();
 
     if (userRole === 'admin') {
-        return { name, label: 'Master Admin' };
+        return { name, label: 'MasterAdmin', mobileSub: 'Master Admin' };
     }
     if (userRole === 'lecturer') {
-        return { name, label: 'Dosen' };
+        return { name, label: 'Dosen', mobileSub: 'Dosen' };
     }
     if (userRole === 'practitioner') {
-        return { name, label: 'Praktisi' };
+        return { name, label: 'Praktisi', mobileSub: 'Praktisi' };
     }
     if (userRole === 'assistant') {
-        return { name, label: user.role_label || 'Asisten Praktikum' };
+        const lbl = user.role_label || 'Asisten Praktikum';
+        return { name, label: lbl, mobileSub: lbl };
     }
 
     const profile = user.student_profile;
@@ -51,12 +50,71 @@ function getHeaderIdentity(state) {
     return {
         name,
         label: nim ? `${roleTag} - ${nim}` : roleTag,
+        mobileSub: roleTag,
     };
+}
+
+function resolveGreenMobileBackTitle(state) {
+    const tab = state.activeTab;
+
+    if (tab === 'master-admin') {
+        if (state.masterAdmin.mobileSubpage === 'add') return 'Tambah Admin';
+        if (state.masterAdmin.mobileSubpage === 'revoke') return 'Cabut Hak Akses';
+        return null;
+    }
+
+    if (tab === 'dosen-control') {
+        if (state.dosen.mobileSubpage === 'preview') return 'Pratinjau Peran';
+        if (state.dosen.mobileSubpage === 'calendar') {
+            const hasVal = Boolean(state.dosen.calendarModal?.initialHadValue);
+            return hasVal ? 'Ubah Jadwal' : 'Tambah Jadwal';
+        }
+        if (state.dosen.mobileSubpage === 'confirm-autogroup') return 'Konfirmasi Pengacakan';
+        return null;
+    }
+
+    if (tab === 'dosen-students') {
+        if (state.dosen.selectedStudentId) {
+            return state.dosen.overrideEnabled ? 'Manual Override' : 'Detail Mahasiswa';
+        }
+        return 'Daftar Mahasiswa';
+    }
+
+    if (tab === 'dosen-user') return 'Stakeholder';
+    if (tab === 'dosen-bypass') {
+        if (state.dosen.mobileSubpage === 'confirm-bypass') return 'Kunci Tim Khusus';
+        if (state.dosen.mobileSubpage === 'confirm-delete-team') return 'Hapus Tim Khusus';
+        return 'Tim Khusus';
+    }
+    if (tab === 'dosen-complaints') return 'List Aduan';
+    if (tab === 'dosen-complaint-detail') return 'Detail Pengaduan';
+    if (tab === 'dosen-result') {
+        if (state.dosen.mobileSubpage === 'assign-asprak') return 'Assign Asprak – Kelompok';
+        if (state.dosen.mobileSubpage === 'project-edit') return 'Input Detail Proyek';
+        if (state.dosen.selectedTeamId) return `Detail Kelompok ${state.dosen.selectedTeamId}`;
+        return 'Hasil Pengacakan';
+    }
+
+    if (tab === 'practitioner-students') {
+        if (state.practitioner.selectedUserId) {
+            return state.practitioner.overrideEnabled ? 'Manual Override' : 'Detail Mahasiswa';
+        }
+        return null;
+    }
+    if (tab === 'practitioner-complaints') return 'List Aduan';
+    if (tab === 'practitioner-complaint-detail') return 'Detail Pengaduan';
+    if (tab === 'practitioner-project') {
+        if (state.practitioner.teamSubpage === 'project-edit') return 'Input Detail Proyek';
+        if (state.practitioner.selectedTeamId) return `Detail Kelompok ${state.practitioner.selectedTeamId}`;
+        return 'Hasil Pengacakan';
+    }
+
+    return null;
 }
 
 export function renderHeader(state) {
     const isLocal = Boolean(window.__SIPAD_CONFIG__?.isLocal);
-    const { name, label } = getHeaderIdentity(state);
+    const { name, label, mobileSub } = getHeaderIdentity(state);
     const userRole = String(state.user?.user_role || state.user?.role || 'student').toLowerCase();
     const isGreen = isGreenPortalTab(state.activeTab);
     const isAssistant = userRole === 'assistant';
@@ -70,47 +128,47 @@ export function renderHeader(state) {
 
     const avatarHtml = avatarUrl
         ? `<img src="${escapeHtml(avatarUrl)}" alt="Foto profil" class="w-full h-full object-cover" />`
-        : `<div class="w-full h-full flex items-center justify-center bg-white text-[${accent}]">${uiIcons.userOutline(`w-5 h-5 text-[${accent}]`)}</div>`;
+        : `<div class="w-full h-full flex items-center justify-center bg-white">${uiIcons.userOutline(`w-5 h-5 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}</div>`;
 
     let roleMenuRows = '';
     if (userRole === 'admin') {
         roleMenuRows = `
             <button type="button" data-action="nav-tab" data-tab="master-admin" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.userPlus(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.userPlus(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Master Admin</span>
             </button>
             <button type="button" data-action="nav-tab" data-tab="dosen-control" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.projectTree(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.projectTree(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Panel Dosen</span>
             </button>
             <button type="button" data-action="nav-tab" data-tab="practitioner-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.fileText(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.fileText(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Panel Praktisi</span>
             </button>
         `;
     } else if (userRole === 'lecturer') {
         roleMenuRows = `
             <button type="button" data-action="nav-tab" data-tab="dosen-control" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.projectTree(`w-4 h-4 text-[${accent}]`)}
-                <span>Panel Dosen</span>
+                ${uiIcons.projectTree('w-4 h-4 text-[#308242]')}
+                <span>Monitoring Dosen</span>
             </button>
-            <button type="button" data-action="nav-tab" data-tab="practitioner-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.fileText(`w-4 h-4 text-[${accent}]`)}
-                <span>Evaluasi Mahasiswa</span>
+            <button type="button" data-action="nav-tab" data-tab="dosen-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                <span>Detail Mahasiswa</span>
             </button>
         `;
     } else if (userRole === 'practitioner') {
         roleMenuRows = `
             <button type="button" data-action="nav-tab" data-tab="practitioner-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.userOutline(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.userOutline('w-4 h-4 text-[#308242]')}
                 <span>Rincian Mahasiswa</span>
             </button>
             <button type="button" data-action="nav-tab" data-tab="practitioner-complaints" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.fileText(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
                 <span>Pengaduan</span>
             </button>
             <button type="button" data-action="nav-tab" data-tab="practitioner-project" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.docEdit(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.docEdit('w-4 h-4 text-[#308242]')}
                 <span>Input Proyek</span>
             </button>
         `;
@@ -142,11 +200,11 @@ export function renderHeader(state) {
         ? `
         <div
             data-dropdown-panel="profile"
-            class="absolute right-4 sm:right-8 top-[calc(100%+6px)] z-40 w-[235px] bg-white border ${borderColor} rounded-[4px] shadow-[0_8px_22px_rgba(15,23,42,0.14)] overflow-hidden animate-modal-in"
+            class="absolute right-4 sm:right-8 top-[calc(100%+6px)] z-40 w-[238px] bg-white border ${borderColor} rounded-[6px] shadow-[0_8px_22px_rgba(15,23,42,0.14)] overflow-hidden animate-modal-in"
         >
             <div class="sm:hidden px-3.5 py-2.5 ${mobileHeaderBg} border-b ${rowBorder}">
                 <p class="font-semibold text-[12px] text-[#486284] truncate">${escapeHtml(name)}</p>
-                <p class="font-mono text-[10.5px] text-[#5F7693] truncate">${escapeHtml(label)}</p>
+                <p class="text-[11px] font-medium text-[#5F7693] truncate">${escapeHtml(mobileSub)}</p>
             </div>
             ${roleMenuRows}
             <button
@@ -154,16 +212,16 @@ export function renderHeader(state) {
                 data-action="logout"
                 class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition min-h-[42px] cursor-pointer"
             >
-                ${uiIcons.logoutOutline(`w-4 h-4 text-[${accent}]`)}
+                ${uiIcons.logoutOutline(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Log Out</span>
             </button>
             ${isLocal ? `
                 <button
                     type="button"
                     data-action="open-dev-switcher"
-                    class="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-[${accent}] ${isGreen ? 'bg-[#F0FAF2] hover:bg-[#E0F3E5]' : 'bg-[#F5FAFF] hover:bg-[#E7F3FF]'} transition border-t ${rowBorder} min-h-[42px] cursor-pointer"
+                    class="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold ${isGreen ? 'text-[#308242] bg-[#F0FAF2] hover:bg-[#E0F3E5]' : 'text-[#0773DF] bg-[#F5FAFF] hover:bg-[#E7F3FF]'} transition border-t ${rowBorder} min-h-[42px] cursor-pointer"
                 >
-                    ${uiIcons.swapUsers(`w-4 h-4 text-[${accent}]`)}
+                    ${uiIcons.swapUsers(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                     <span>Ganti Akun Demo</span>
                 </button>
             ` : ''}
@@ -171,9 +229,48 @@ export function renderHeader(state) {
         `
         : '';
 
-    return `
-        <header class="${isGreen ? 'bg-[#308242]' : 'bg-[#0773DF]'} text-white h-[60px] sm:h-[68px] w-full shrink-0 relative z-30 shadow-xs">
-            <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
+    const mobileBackTitle = isGreen ? resolveGreenMobileBackTitle(state) : null;
+
+    const leftSlotHtml = mobileBackTitle
+        ? `
+            <button
+                type="button"
+                data-action="mobile-back"
+                class="sm:hidden inline-flex items-center gap-2 py-1.5 pr-2 text-white hover:opacity-90 transition cursor-pointer min-w-0"
+            >
+                ${uiIcons.chevronLeft('w-4 h-4 text-white shrink-0')}
+                <span class="font-sans font-medium text-[15px] leading-tight truncate">${escapeHtml(mobileBackTitle)}</span>
+            </button>
+            <button
+                type="button"
+                data-action="nav-home"
+                class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
+                title="Dashboard SIPAD"
+            >
+                <span class="font-bold text-[15px] tracking-[0.14em] text-white">SIPAD</span>
+            </button>
+        `
+        : isGreen
+            ? `
+                <button
+                    type="button"
+                    data-action="nav-home"
+                    class="sm:hidden flex flex-col items-start text-left leading-tight py-1 cursor-pointer shrink-0"
+                    title="Dashboard SIPAD"
+                >
+                    <span class="font-semibold text-[16px] tracking-wide text-white">SIPAD</span>
+                    <span class="font-normal text-[11px] text-white/90">${escapeHtml(mobileSub)}</span>
+                </button>
+                <button
+                    type="button"
+                    data-action="nav-home"
+                    class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
+                    title="Dashboard SIPAD"
+                >
+                    <span class="font-bold text-[15px] tracking-[0.14em] text-white">SIPAD</span>
+                </button>
+            `
+            : `
                 <button
                     type="button"
                     data-action="nav-home"
@@ -182,24 +279,38 @@ export function renderHeader(state) {
                 >
                     <span class="font-mono font-bold text-[14px] sm:text-[16px] tracking-[0.16em] text-white">SIPAD</span>
                 </button>
+            `;
 
-                <div class="relative flex items-center">
+    return `
+        <header class="${isGreen ? 'bg-[#308242]' : 'bg-[#0773DF]'} text-white h-[60px] sm:h-[64px] w-full shrink-0 relative z-30 shadow-xs">
+            <div class="max-w-[1360px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
+                ${leftSlotHtml}
+
+                <div class="relative flex items-center shrink-0">
                     <button
                         type="button"
                         data-action="toggle-profile-menu"
                         aria-expanded="${state.profileDropdownOpen ? 'true' : 'false'}"
-                        class="flex items-center gap-2.5 sm:gap-3.5 py-1.5 pl-2 pr-1 rounded-full hover:bg-white/10 transition min-h-[44px] cursor-pointer"
+                        aria-label="Menu Akun"
+                        class="flex items-center gap-2 sm:gap-3 py-1 pl-2 pr-1 rounded-full hover:bg-white/10 transition min-h-[42px] cursor-pointer"
                     >
-                        <span class="hidden sm:inline font-mono text-[12px] md:text-[13px] font-medium text-white truncate max-w-[300px] md:max-w-[460px]">
-                            ${escapeHtml(name)} (${escapeHtml(label)})
+                        <span class="hidden sm:inline ${isGreen ? 'font-sans' : 'font-mono'} text-[12.5px] md:text-[13.5px] font-medium text-white truncate max-w-[320px] md:max-w-[520px]">
+                            ${escapeHtml(name)} <span class="font-semibold">(${escapeHtml(label)})</span>
                         </span>
-                        <span class="sm:hidden font-mono text-[11.5px] font-medium text-white truncate max-w-[135px]">
-                            ${escapeHtml(name)}
-                        </span>
-                        <span class="w-[36px] h-[36px] sm:w-[40px] sm:h-[40px] rounded-full bg-white overflow-hidden shrink-0 border border-white/70 shadow-xs">
+                        ${!isGreen ? `
+                            <span class="sm:hidden font-mono text-[11.5px] font-medium text-white truncate max-w-[135px]">
+                                ${escapeHtml(name)}
+                            </span>
+                        ` : ''}
+                        <span class="w-[32px] h-[32px] sm:w-[36px] sm:h-[36px] rounded-full bg-white overflow-hidden shrink-0 border border-white/70 shadow-xs ${isGreen ? 'sm:inline-flex hidden' : 'inline-flex'}">
                             ${avatarHtml}
                         </span>
-                        <span class="text-white/95 transition-transform duration-150 ${state.profileDropdownOpen ? 'rotate-180' : ''}">
+                        ${isGreen ? `
+                            <span class="sm:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/15 border border-white/40 text-white">
+                                ${uiIcons.chevronDown('w-3.5 h-3.5')}
+                            </span>
+                        ` : ''}
+                        <span class="hidden sm:inline text-white/95 transition-transform duration-150 ${state.profileDropdownOpen ? 'rotate-180' : ''}">
                             ${uiIcons.chevronDown('w-3.5 h-3.5')}
                         </span>
                     </button>
@@ -212,11 +323,11 @@ export function renderHeader(state) {
 
 export function renderGreenSideGrids() {
     return `
-        <div class="hidden md:block pointer-events-none select-none z-0 fixed sm:absolute left-0 top-0 bottom-0 w-[130px] lg:w-[190px] xl:w-[235px]">
-            ${renderPerspectiveGridLeft()}
+        <div class="hidden md:block pointer-events-none select-none z-0 fixed left-0 top-[64px] bottom-0 w-[160px] lg:w-[220px] xl:w-[260px] overflow-hidden opacity-90">
+            <img src="/assets/line-background.svg" alt="" class="w-full h-full object-cover object-left" />
         </div>
-        <div class="hidden md:block pointer-events-none select-none z-0 fixed sm:absolute right-0 top-0 bottom-0 w-[130px] lg:w-[190px] xl:w-[235px]">
-            ${renderPerspectiveGridRight()}
+        <div class="hidden md:block pointer-events-none select-none z-0 fixed right-0 top-[64px] bottom-0 w-[160px] lg:w-[220px] xl:w-[260px] overflow-hidden opacity-90">
+            <img src="/assets/line-background.svg" alt="" class="w-full h-full object-cover object-left -scale-x-100" />
         </div>
     `;
 }
@@ -260,12 +371,13 @@ export function renderBottomNav(activeTab, user = null) {
 
     if (activeTab.startsWith('dosen-')) {
         const dosenItems = [
-            { id: 'dosen-control', label: 'Kontrol' },
+            { id: 'dosen-control', label: 'Kontrol', alsoMatches: ['dosen-students'] },
             { id: 'dosen-user', label: 'User' },
             { id: 'dosen-bypass', label: 'Bypass' },
             { id: 'dosen-complaints', label: 'Pengaduan', matchPrefix: 'dosen-complaint' },
+            { id: 'dosen-result', label: 'Result' },
         ];
-        return renderGreenBottomNav(dosenItems, activeTab, 'Navigasi Dosen Pengampu');
+        return renderDosenBottomNav(dosenItems, activeTab);
     }
 
     if (activeTab.startsWith('practitioner-')) {
@@ -274,7 +386,7 @@ export function renderBottomNav(activeTab, user = null) {
             { id: 'practitioner-complaints', label: 'Pengaduan', matchPrefix: 'practitioner-complaint' },
             { id: 'practitioner-project', label: 'Input Proyek' },
         ];
-        return renderGreenBottomNav(practItems, activeTab, 'Navigasi Praktisi & Evaluator');
+        return renderPractitionerBottomNav(practItems, activeTab);
     }
 
     if (userRole !== 'student') {
@@ -342,14 +454,17 @@ export function renderBottomNav(activeTab, user = null) {
     `;
 }
 
-function renderGreenBottomNav(items, activeTab, ariaLabel) {
-    const isMatch = (item) =>
-        activeTab === item.id ||
-        (item.matchPrefix && activeTab.startsWith(item.matchPrefix));
+function isNavMatch(item, activeTab) {
+    if (activeTab === item.id) return true;
+    if (item.matchPrefix && activeTab.startsWith(item.matchPrefix)) return true;
+    if (Array.isArray(item.alsoMatches) && item.alsoMatches.includes(activeTab)) return true;
+    return false;
+}
 
+function renderDosenBottomNav(items, activeTab) {
     const desktopButtons = items
         .map((item) => {
-            const isActive = isMatch(item);
+            const isActive = isNavMatch(item, activeTab);
             const classes = isActive
                 ? 'bg-white text-[#308242] border-[1.5px] border-[#308242] shadow-xs'
                 : 'bg-[#308242] hover:bg-[#256834] text-white border-[1.5px] border-[#308242]';
@@ -359,7 +474,7 @@ function renderGreenBottomNav(items, activeTab, ariaLabel) {
                     data-action="nav-tab"
                     data-tab="${item.id}"
                     aria-current="${isActive ? 'page' : 'false'}"
-                    class="min-w-[130px] md:min-w-[155px] px-4 h-[38px] rounded-[6px] font-sans font-semibold text-[13px] transition cursor-pointer flex items-center justify-center ${classes}"
+                    class="min-w-[125px] md:min-w-[140px] px-4 h-[38px] rounded-[6px] font-sans font-semibold text-[13px] transition cursor-pointer flex items-center justify-center ${classes}"
                 >
                     ${escapeHtml(item.label)}
                 </button>
@@ -367,22 +482,19 @@ function renderGreenBottomNav(items, activeTab, ariaLabel) {
         })
         .join('');
 
-    const gridCols = items.length === 4 ? 'grid-cols-4' : 'grid-cols-3';
-    const mobileText = items.length === 4 ? 'text-[11px]' : 'text-[11.5px]';
-
-    const mobileButtons = items
+    const mobilePills = items
         .map((item) => {
-            const isActive = isMatch(item);
+            const isActive = isNavMatch(item, activeTab);
             const classes = isActive
-                ? 'bg-white text-[#308242] border-[1.5px] border-[#308242] shadow-xs'
-                : 'bg-[#308242] active:bg-[#256834] text-white border-[1.5px] border-[#308242]';
+                ? 'bg-[#308242] text-white'
+                : 'bg-[#EAF6EC] text-[#486284] active:bg-[#D5EEDC]';
             return `
                 <button
                     type="button"
                     data-action="nav-tab"
                     data-tab="${item.id}"
                     aria-current="${isActive ? 'page' : 'false'}"
-                    class="min-h-[44px] rounded-[6px] font-sans font-semibold ${mobileText} leading-tight transition cursor-pointer flex items-center justify-center px-1.5 text-center ${classes}"
+                    class="shrink-0 min-w-[78px] h-[36px] px-3.5 rounded-[8px] font-sans font-semibold text-[12px] transition cursor-pointer flex items-center justify-center whitespace-nowrap ${classes}"
                 >
                     ${escapeHtml(item.label)}
                 </button>
@@ -391,12 +503,87 @@ function renderGreenBottomNav(items, activeTab, ariaLabel) {
         .join('');
 
     return `
-        <nav aria-label="${escapeHtml(ariaLabel)}" class="hidden sm:flex items-center justify-center flex-wrap gap-5 md:gap-9 lg:gap-12 pt-5 pb-7 px-4 relative z-20">
+        <nav aria-label="Navigasi Dosen Pengampu" class="hidden sm:flex items-center justify-center flex-wrap gap-4 md:gap-7 lg:gap-9 pt-5 pb-7 px-4 relative z-20">
             ${desktopButtons}
         </nav>
 
-        <nav aria-label="${escapeHtml(ariaLabel)} Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#8DD99D]/70 px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
-            <div class="grid ${gridCols} gap-1.5 max-w-md mx-auto">
+        <nav aria-label="Navigasi Dosen Pengampu Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#72C384] px-3 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
+            <div class="flex items-center gap-2 max-w-md mx-auto">
+                <button
+                    type="button"
+                    data-action="dosen-nav-scroll"
+                    data-dir="-1"
+                    aria-label="Geser menu ke kiri"
+                    class="w-[36px] h-[36px] shrink-0 rounded-[8px] border border-[#308242] bg-white text-[#1E293B] flex items-center justify-center cursor-pointer active:bg-[#EAF6EC]"
+                >
+                    ${uiIcons.chevronLeft('w-4 h-4')}
+                </button>
+                <div id="dosen-mobile-nav-strip" class="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth">
+                    ${mobilePills}
+                </div>
+                <button
+                    type="button"
+                    data-action="dosen-nav-scroll"
+                    data-dir="1"
+                    aria-label="Geser menu ke kanan"
+                    class="w-[36px] h-[36px] shrink-0 rounded-[8px] border border-[#308242] bg-white text-[#1E293B] flex items-center justify-center cursor-pointer active:bg-[#EAF6EC]"
+                >
+                    ${uiIcons.chevronRight('w-4 h-4')}
+                </button>
+            </div>
+            <p class="text-center text-[10.5px] font-medium text-[#5F7693] mt-1">Geser menu</p>
+        </nav>
+    `;
+}
+
+function renderPractitionerBottomNav(items, activeTab) {
+    const desktopButtons = items
+        .map((item) => {
+            const isActive = isNavMatch(item, activeTab);
+            const classes = isActive
+                ? 'bg-white text-[#308242] border-[1.5px] border-[#308242] shadow-xs'
+                : 'bg-[#308242] hover:bg-[#256834] text-white border-[1.5px] border-[#308242]';
+            return `
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="${item.id}"
+                    aria-current="${isActive ? 'page' : 'false'}"
+                    class="min-w-[145px] md:min-w-[165px] px-5 h-[38px] rounded-[6px] font-sans font-semibold text-[13px] transition cursor-pointer flex items-center justify-center ${classes}"
+                >
+                    ${escapeHtml(item.label)}
+                </button>
+            `;
+        })
+        .join('');
+
+    const mobileButtons = items
+        .map((item) => {
+            const isActive = isNavMatch(item, activeTab);
+            const classes = isActive
+                ? 'bg-[#EAF6EC] text-[#308242] font-semibold'
+                : 'bg-transparent text-[#486284] font-medium hover:bg-[#F3FBF5]';
+            return `
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="${item.id}"
+                    aria-current="${isActive ? 'page' : 'false'}"
+                    class="min-h-[40px] rounded-[8px] font-sans text-[11.5px] leading-tight transition cursor-pointer flex items-center justify-center px-1.5 text-center ${classes}"
+                >
+                    ${escapeHtml(item.label)}
+                </button>
+            `;
+        })
+        .join('');
+
+    return `
+        <nav aria-label="Navigasi Praktisi & Evaluator" class="hidden sm:flex items-center justify-center flex-wrap gap-5 md:gap-9 lg:gap-12 pt-5 pb-7 px-4 relative z-20">
+            ${desktopButtons}
+        </nav>
+
+        <nav aria-label="Navigasi Praktisi Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#72C384] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
+            <div class="grid grid-cols-3 gap-1.5 max-w-md mx-auto">
                 ${mobileButtons}
             </div>
         </nav>

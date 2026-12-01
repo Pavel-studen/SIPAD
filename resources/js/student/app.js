@@ -1,13 +1,18 @@
 import {
+    archiveStudents,
     assignTeamSupervisor,
     autoGroupTeams,
     clearStoredToken,
+    createSkill,
+    deleteSkill,
+    deleteTeam,
     deleteUser,
     devFetchUsers,
     devGenerateToken,
     devSeedSampleData,
     downloadComplaintEvidence,
     exchangeGoogleCallback,
+    fetchArchivableStudents,
     fetchAssistants,
     fetchComplaintDetail,
     fetchComplaints,
@@ -38,11 +43,13 @@ import {
     storeWhitelistUser,
     submitComplaint,
     submitStudentProfile,
+    unarchiveStudents,
     unlockAllEvaluations,
     updateEvaluationNote,
     updateSettings,
     updateUserRole,
     uploadStudentAvatar,
+    verifyStudentEvaluation,
 } from './api.js';
 import { resetSessionState, state, subscribe } from './state.js';
 import {
@@ -88,9 +95,11 @@ const TAB_PATH_MAP = {
     'asprak-project': '/asisten/input-proyek',
     'master-admin': '/master-admin',
     'dosen-control': '/dosen/control',
+    'dosen-students': '/dosen/mahasiswa',
     'dosen-user': '/dosen/user',
     'dosen-bypass': '/dosen/bypass',
     'dosen-complaints': '/dosen/pengaduan',
+    'dosen-result': '/dosen/result',
     'practitioner-students': '/praktisi/mahasiswa',
     'practitioner-complaints': '/praktisi/pengaduan',
     'practitioner-project': '/praktisi/input-proyek',
@@ -124,6 +133,8 @@ function getTabFromPath(pathname) {
     if (pathname.startsWith('/master-admin')) return 'master-admin';
     if (pathname.includes('/dosen/pengaduan/') || pathname.includes('/lecturer/pengaduan/')) return 'dosen-complaint-detail';
     if (pathname.includes('/dosen/pengaduan')) return 'dosen-complaints';
+    if (pathname.includes('/dosen/mahasiswa')) return 'dosen-students';
+    if (pathname.includes('/dosen/result') || pathname.includes('/dosen/hasil-pengacakan') || pathname.includes('/lecturer/result')) return 'dosen-result';
     if (pathname.includes('/dosen/bypass') || pathname.includes('/lecturer/bypass')) return 'dosen-bypass';
     if (pathname.includes('/dosen/user') || pathname.includes('/dosen/access') || pathname.includes('/lecturer/access')) return 'dosen-user';
     if (pathname.startsWith('/dosen') || pathname.startsWith('/lecturer')) return 'dosen-control';
@@ -201,12 +212,35 @@ function renderApp() {
 
     const bottomNavHtml = renderBottomNav(state.activeTab, state.user);
     const hasBottomDock = bottomNavHtml !== '';
-    const isPractitionerSplit = state.activeTab === 'practitioner-students' && Boolean(state.practitioner.selectedUserId);
-    const paddingClasses = isPractitionerSplit
-        ? `px-4 sm:px-8 lg:px-10 xl:px-14 pt-6 sm:pt-9 ${hasBottomDock ? 'pb-24 sm:pb-4' : 'pb-10'}`
+    const isSplitDirectory =
+        (state.activeTab === 'practitioner-students' && Boolean(state.practitioner.selectedUserId)) ||
+        (state.activeTab === 'dosen-students' && Boolean(state.dosen.selectedStudentId));
+    const paddingClasses = isSplitDirectory
+        ? `px-4 sm:px-8 lg:px-10 xl:px-14 pt-5 sm:pt-9 ${hasBottomDock ? 'pb-28 sm:pb-4' : 'pb-10'}`
         : isGreen
-            ? `px-4 sm:px-14 md:px-20 lg:px-28 xl:px-40 pt-6 sm:pt-9 ${hasBottomDock ? 'pb-24 sm:pb-4' : 'pb-10'}`
+            ? `px-4 sm:px-14 md:px-20 lg:px-28 xl:px-40 pt-5 sm:pt-9 ${hasBottomDock ? 'pb-28 sm:pb-4' : 'pb-10'}`
             : `px-4 sm:px-20 md:px-24 lg:px-28 xl:px-36 pt-6 sm:pt-9 ${hasBottomDock ? 'pb-24 sm:pb-4' : 'pb-10'}`;
+
+    const roleTitleMap = {
+        'master-admin': 'SIPAD — Master Admin',
+        'dosen-control': 'SIPAD — Monitoring Dosen',
+        'dosen-students': 'SIPAD — Detail Mahasiswa',
+        'dosen-user': 'SIPAD — Manajemen Stakeholder',
+        'dosen-bypass': 'SIPAD — Tim Khusus GEMASTIK/LIDM',
+        'dosen-complaints': 'SIPAD — Daftar Aduan',
+        'dosen-complaint-detail': 'SIPAD — Detail Pengaduan',
+        'dosen-result': 'SIPAD — Hasil Pengacakan Tim',
+        'practitioner-students': 'SIPAD — Portal Praktisi',
+        'practitioner-complaints': 'SIPAD — Daftar Aduan Praktisi',
+        'practitioner-complaint-detail': 'SIPAD — Detail Pengaduan',
+        'practitioner-project': 'SIPAD — Hasil Pengacakan & Proyek',
+        'asprak-dashboard': 'SIPAD — Asisten Praktikum',
+    };
+    if (roleTitleMap[state.activeTab]) {
+        document.title = roleTitleMap[state.activeTab];
+    } else {
+        document.title = 'SIPAD — Portal Mahasiswa';
+    }
 
     rootEl.innerHTML = `
         ${renderHeader(state)}
@@ -538,6 +572,62 @@ async function loadDosenUsersOnly(silent = false) {
     }
 }
 
+async function loadDosenStudentsOnly(silent = false) {
+    try {
+        const res = await fetchEvaluations({
+            search: state.dosen.studentSearch || undefined,
+            page: state.dosen.studentPage || 1,
+            per_page: 9,
+        });
+        state.dosen.students = Array.isArray(res?.data) ? res.data : [];
+        state.dosen.studentsMeta = res?.meta || {
+            current_page: 1,
+            last_page: 1,
+            per_page: 9,
+            total: state.dosen.students.length,
+        };
+    } catch (error) {
+        if (!silent) {
+            state.dosen.error = formatApiError(error, 'Gagal memuat daftar mahasiswa.');
+        }
+    } finally {
+        renderApp();
+    }
+}
+
+async function loadDosenStudentDetail(userId) {
+    state.dosen.selectedStudentId = Number(userId);
+    state.dosen.studentDetailLoading = true;
+    state.dosen.studentDetail = null;
+    state.dosen.openRoleDropdown = null;
+    renderApp();
+
+    try {
+        const res = await fetchEvaluationDetail(userId);
+        const detail = res?.data || null;
+        state.dosen.studentDetail = detail;
+        if (detail) {
+            const evalData = detail.evaluation || {};
+            const st = detail.student || {};
+            state.dosen.noteDraft = evalData.evaluation_note || '';
+            state.dosen.overrideEnabled = Boolean(evalData.is_overridden);
+            state.dosen.overrideRole1Id = evalData.final_role_id || st.role_1?.id || state.dosen.roles[0]?.id || null;
+            state.dosen.overrideRole2Id = st.role_2?.id || null;
+        }
+    } catch (error) {
+        state.dosen.selectedStudentId = null;
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Memuat Detail',
+            subtitle: formatApiError(error, 'Data skillset mahasiswa tidak dapat diambil.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.dosen.studentDetailLoading = false;
+        renderApp();
+    }
+}
+
 async function loadDosenData(force = false) {
     if (state.dosen.loading || (state.dosen.loaded && !force)) return;
     state.dosen.loading = true;
@@ -545,10 +635,15 @@ async function loadDosenData(force = false) {
     renderApp();
 
     try {
-        const [settingsRes, rolesRes, evalAllRes, usersRes, allStudentsRes, teamsRes, assistantsRes, complaintsRes] = await Promise.allSettled([
+        const [settingsRes, rolesRes, evalAllRes, studentsPagedRes, usersRes, allStudentsRes, teamsRes, assistantsRes, complaintsRes] = await Promise.allSettled([
             fetchSettings(),
             fetchRoles(),
             fetchEvaluations({ per_page: 'all' }),
+            fetchEvaluations({
+                search: state.dosen.studentSearch || undefined,
+                page: state.dosen.studentPage || 1,
+                per_page: 9,
+            }),
             fetchUsers({
                 search: state.dosen.userSearch || undefined,
                 user_role: state.dosen.userRoleFilter || undefined,
@@ -571,6 +666,15 @@ async function loadDosenData(force = false) {
             state.dosen.evaluationsAll = Array.isArray(evalAllRes.value?.data) ? evalAllRes.value.data : [];
         } else {
             state.dosen.error = formatApiError(evalAllRes.reason, 'Gagal memuat data monitoring.');
+        }
+        if (studentsPagedRes.status === 'fulfilled') {
+            state.dosen.students = Array.isArray(studentsPagedRes.value?.data) ? studentsPagedRes.value.data : [];
+            state.dosen.studentsMeta = studentsPagedRes.value?.meta || {
+                current_page: 1,
+                last_page: 1,
+                per_page: 9,
+                total: state.dosen.students.length,
+            };
         }
         if (usersRes.status === 'fulfilled') {
             state.dosen.users = Array.isArray(usersRes.value?.data) ? usersRes.value.data : [];
@@ -624,7 +728,7 @@ async function loadActiveTabData(force = false) {
         await loadPractitionerData(force);
         const targetId = state.practitioner.detailComplaint?.id || state.initialComplaintId;
         if (targetId) await loadPractitionerComplaintById(targetId);
-    } else if (state.activeTab === 'dosen-control' || state.activeTab === 'dosen-user' || state.activeTab === 'dosen-bypass' || state.activeTab === 'dosen-complaints') {
+    } else if (state.activeTab === 'dosen-control' || state.activeTab === 'dosen-students' || state.activeTab === 'dosen-user' || state.activeTab === 'dosen-bypass' || state.activeTab === 'dosen-complaints' || state.activeTab === 'dosen-result') {
         await loadDosenData(force);
     } else if (state.activeTab === 'dosen-complaint-detail') {
         await loadDosenData(force);
@@ -661,6 +765,10 @@ async function navigateToTab(tab, pushHistory = true, extraId = null) {
     state.profiling.openRoleDropdown = null;
     state.complaint.dropdownOpen = false;
     state.practitioner.openRoleDropdown = null;
+    state.dosen.openRoleDropdown = null;
+    state.masterAdmin.mobileSubpage = null;
+    state.dosen.mobileSubpage = null;
+    state.practitioner.teamSubpage = null;
     if (pushHistory) {
         syncUrlToTab(tab, false, extraId);
     }
@@ -896,6 +1004,8 @@ document.addEventListener('input', (event) => {
         state.masterAdmin.form.nip = target.value;
     } else if (field === 'practitioner-note') {
         state.practitioner.noteDraft = target.value;
+    } else if (field === 'dosen-note') {
+        state.dosen.noteDraft = target.value;
     } else if (field === 'practitioner-project-name') {
         state.practitioner.projectForm.project_name = target.value;
     } else if (field === 'practitioner-project-owner') {
@@ -910,14 +1020,34 @@ document.addEventListener('input', (event) => {
         state.dosen.projectForm.project_owner_name = target.value;
     } else if (field === 'dosen-project-associate') {
         state.dosen.projectForm.project_associate = target.value;
-    } else if (field === 'dosen-bypass-team-name') {
+    } else if (field === 'dosen-bypass-name') {
         state.dosen.bypassForm.team_name = target.value;
-    } else if (field === 'dosen-bypass-member-query') {
+    } else if (field === 'dosen-bypass-query') {
         const start = target.selectionStart;
         const end = target.selectionEnd;
         state.dosen.bypassForm.memberQuery = target.value;
         renderApp();
-        restoreInputFocus('[data-input="dosen-bypass-member-query"]', start, end);
+        restoreInputFocus('[data-input="dosen-bypass-query"]', start, end);
+    } else if (field === 'archival-year') {
+        state.dosen.archival.year = target.value;
+    } else if (field === 'archival-search') {
+        state.dosen.archival.search = target.value;
+    } else if (field === 'skills-new-name') {
+        state.dosen.skillsModal.newSkillName = target.value;
+    } else if (field === 'terms-academic-year') {
+        state.dosen.termsModal.academicYear = target.value;
+    } else if (field === 'terms-text') {
+        state.dosen.termsModal.terms = target.value;
+    } else if (field === 'dosen-search') {
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        state.dosen.studentSearch = target.value;
+        state.dosen.studentPage = 1;
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = window.setTimeout(async () => {
+            await loadDosenStudentsOnly(true);
+            restoreInputFocus('[data-input="dosen-search"]', start, end);
+        }, 260);
     } else if (field === 'practitioner-search') {
         const start = target.selectionStart;
         const end = target.selectionEnd;
@@ -1022,6 +1152,36 @@ document.addEventListener('change', async (event) => {
     if (action === 'practitioner-toggle-override') {
         state.practitioner.overrideEnabled = Boolean(target.checked);
         state.practitioner.openRoleDropdown = null;
+        renderApp();
+        return;
+    }
+
+    if (action === 'dosen-toggle-override') {
+        state.dosen.overrideEnabled = Boolean(target.checked);
+        state.dosen.openRoleDropdown = null;
+        renderApp();
+        return;
+    }
+
+    if (action === 'archival-toggle-all') {
+        if (target.checked) {
+            state.dosen.archival.selectedIds = new Set(
+                (state.dosen.archival.list || []).map((s) => Number(s.user_id))
+            );
+        } else {
+            state.dosen.archival.selectedIds = new Set();
+        }
+        renderApp();
+        return;
+    }
+
+    if (action === 'archival-toggle-one') {
+        const uid = Number(target.dataset.userId);
+        if (target.checked) {
+            state.dosen.archival.selectedIds.add(uid);
+        } else {
+            state.dosen.archival.selectedIds.delete(uid);
+        }
         renderApp();
         return;
     }
@@ -1187,13 +1347,15 @@ document.addEventListener('click', async (event) => {
         rawTarget.closest('[data-action="toggle-profile-menu"]') ||
         rawTarget.closest('[data-action="toggle-role-dropdown"]') ||
         rawTarget.closest('[data-action="toggle-teammate-dropdown"]') ||
-        rawTarget.closest('[data-action="practitioner-toggle-role-dropdown"]');
+        rawTarget.closest('[data-action="practitioner-toggle-role-dropdown"]') ||
+        rawTarget.closest('[data-action="dosen-toggle-role-dropdown"]');
 
-    if (!clickedInsideDropdown && (state.profileDropdownOpen || state.profiling.openRoleDropdown || state.complaint.dropdownOpen || state.practitioner.openRoleDropdown)) {
+    if (!clickedInsideDropdown && (state.profileDropdownOpen || state.profiling.openRoleDropdown || state.complaint.dropdownOpen || state.practitioner.openRoleDropdown || state.dosen.openRoleDropdown)) {
         state.profileDropdownOpen = false;
         state.profiling.openRoleDropdown = null;
         state.complaint.dropdownOpen = false;
         state.practitioner.openRoleDropdown = null;
+        state.dosen.openRoleDropdown = null;
         renderApp();
     }
 
@@ -1647,9 +1809,118 @@ document.addEventListener('click', async (event) => {
             await navigateToTab('asprak-dashboard');
             break;
 
+        // --- Mobile Navigation & Back Actions ---
+        case 'mobile-back': {
+            const tab = state.activeTab;
+            if (tab === 'master-admin') {
+                state.masterAdmin.mobileSubpage = null;
+                state.masterAdmin.revokeTarget = null;
+                renderApp();
+                break;
+            }
+            if (tab === 'dosen-control') {
+                state.dosen.mobileSubpage = null;
+                state.dosen.previewExpanded = false;
+                state.dosen.expandedRoleCodes.clear();
+                state.dosen.calendarModal = null;
+                renderApp();
+                break;
+            }
+            if (tab === 'dosen-students') {
+                if (state.dosen.selectedStudentId) {
+                    state.dosen.selectedStudentId = null;
+                    state.dosen.studentDetail = null;
+                    state.dosen.openRoleDropdown = null;
+                    renderApp();
+                } else {
+                    await navigateToTab('dosen-control');
+                }
+                break;
+            }
+            if (tab === 'dosen-bypass') {
+                if (state.dosen.mobileSubpage) {
+                    state.dosen.mobileSubpage = null;
+                    state.dosen.deleteTeamTarget = null;
+                    renderApp();
+                } else {
+                    await navigateToTab('dosen-control');
+                }
+                break;
+            }
+            if (tab === 'dosen-complaint-detail') {
+                await navigateToTab('dosen-complaints');
+                break;
+            }
+            if (tab === 'dosen-user' || tab === 'dosen-complaints') {
+                await navigateToTab('dosen-control');
+                break;
+            }
+            if (tab === 'dosen-result') {
+                if (state.dosen.mobileSubpage === 'project-edit' || state.dosen.mobileSubpage === 'assign-asprak') {
+                    state.dosen.mobileSubpage = 'team-detail';
+                    renderApp();
+                } else if (state.dosen.selectedTeamId) {
+                    state.dosen.selectedTeamId = null;
+                    state.dosen.mobileSubpage = null;
+                    renderApp();
+                } else {
+                    await navigateToTab('dosen-control');
+                }
+                break;
+            }
+            if (tab === 'practitioner-students') {
+                state.practitioner.selectedUserId = null;
+                state.practitioner.detail = null;
+                state.practitioner.openRoleDropdown = null;
+                renderApp();
+                break;
+            }
+            if (tab === 'practitioner-complaint-detail') {
+                await navigateToTab('practitioner-complaints');
+                break;
+            }
+            if (tab === 'practitioner-complaints') {
+                await navigateToTab('practitioner-students');
+                break;
+            }
+            if (tab === 'practitioner-project') {
+                if (state.practitioner.teamSubpage === 'project-edit') {
+                    state.practitioner.teamSubpage = 'detail';
+                    renderApp();
+                } else if (state.practitioner.selectedTeamId) {
+                    state.practitioner.selectedTeamId = null;
+                    state.practitioner.teamSubpage = null;
+                    renderApp();
+                } else {
+                    await navigateToTab('practitioner-students');
+                }
+                break;
+            }
+            break;
+        }
+
+        case 'dosen-nav-scroll': {
+            const strip = document.getElementById('dosen-mobile-nav-strip');
+            if (strip) {
+                const dir = Number(actionEl.dataset.dir || 1);
+                strip.scrollBy({ left: dir * 130, behavior: 'smooth' });
+            }
+            break;
+        }
+
         // --- Master Admin Actions ---
         case 'madmin-open-add':
-            state.modal = { type: 'madmin-add' };
+            if (window.innerWidth < 640) {
+                state.masterAdmin.mobileSubpage = 'add';
+            } else {
+                state.modal = { type: 'madmin-add' };
+            }
+            renderApp();
+            break;
+
+        case 'madmin-mobile-cancel-subpage':
+            state.masterAdmin.mobileSubpage = null;
+            state.masterAdmin.revokeTarget = null;
             renderApp();
             break;
 
@@ -1657,14 +1928,23 @@ document.addEventListener('click', async (event) => {
             await executeMasterAdminAddLecturer();
             break;
 
-        case 'madmin-confirm-revoke':
-            state.modal = {
-                type: 'madmin-revoke',
-                userId: Number(actionEl.dataset.userId),
-                userName: actionEl.dataset.userName || '',
-            };
+        case 'madmin-confirm-revoke': {
+            const uid = Number(actionEl.dataset.userId);
+            const uname = actionEl.dataset.userName || '';
+            const unip = actionEl.dataset.userNip || '-';
+            if (window.innerWidth < 640) {
+                state.masterAdmin.revokeTarget = { id: uid, name: uname, nip: unip };
+                state.masterAdmin.mobileSubpage = 'revoke';
+            } else {
+                state.modal = {
+                    type: 'madmin-revoke',
+                    userId: uid,
+                    userName: uname,
+                };
+            }
             renderApp();
             break;
+        }
 
         case 'madmin-confirm-delete':
             await executeMasterAdminRevoke(Number(actionEl.dataset.userId));
@@ -1715,6 +1995,22 @@ document.addEventListener('click', async (event) => {
         }
 
         case 'practitioner-save-detail':
+            if (state.practitioner.overrideEnabled && !state.practitioner.detail?.evaluation?.is_locked && state.practitioner.overrideRole1Id) {
+                const r = state.practitioner.roles.find((rl) => Number(rl.id) === Number(state.practitioner.overrideRole1Id));
+                state.modal = {
+                    type: 'confirm-override',
+                    scope: 'practitioner',
+                    studentName: state.practitioner.detail?.student?.name || '',
+                    roleLabel: r ? roleFullTitle(r.code, r.name) : 'Peran Terpilih',
+                };
+                renderApp();
+            } else {
+                await executePractitionerSaveDetail();
+            }
+            break;
+
+        case 'practitioner-confirm-override-save':
+            state.modal = null;
             await executePractitionerSaveDetail();
             break;
 
@@ -1723,11 +2019,50 @@ document.addEventListener('click', async (event) => {
             break;
 
         case 'practitioner-export':
-            await executePractitionerExportCsv();
+            await executeExportStudentsCsv(state.practitioner.search);
             break;
+
+        case 'practitioner-team-page':
+            state.practitioner.teamPage = Number(actionEl.dataset.page || 1);
+            renderApp();
+            break;
+
+        case 'practitioner-open-team-detail': {
+            const tid = Number(actionEl.dataset.teamId);
+            state.practitioner.selectedTeamId = tid;
+            prefillGreenProjectForm(state.practitioner.projectForm, state.practitioner.teams, tid);
+            if (window.innerWidth < 640) {
+                state.practitioner.teamSubpage = 'detail';
+            } else {
+                state.modal = { type: 'green-team-detail', scope: 'practitioner', teamId: tid };
+            }
+            renderApp();
+            break;
+        }
+
+        case 'practitioner-close-team-detail':
+            state.practitioner.selectedTeamId = null;
+            state.practitioner.teamSubpage = null;
+            state.modal = null;
+            renderApp();
+            break;
+
+        case 'practitioner-open-project-edit': {
+            const tid = Number(actionEl.dataset.teamId || state.practitioner.selectedTeamId);
+            prefillGreenProjectForm(state.practitioner.projectForm, state.practitioner.teams, tid);
+            if (window.innerWidth < 640) {
+                state.practitioner.selectedTeamId = tid;
+                state.practitioner.teamSubpage = 'project-edit';
+            } else {
+                state.modal = { type: 'green-project-edit', scope: 'practitioner', teamId: tid };
+            }
+            renderApp();
+            break;
+        }
 
         case 'practitioner-open-complaint': {
             const cid = Number(actionEl.dataset.complaintId);
+            state.modal = null;
             state.initialComplaintId = cid;
             state.activeTab = 'practitioner-complaint-detail';
             syncUrlToTab('practitioner-complaint-detail', false, cid);
@@ -1749,6 +2084,104 @@ document.addEventListener('click', async (event) => {
             break;
 
         // --- Dosen Pengampu Actions ---
+        case 'dosen-toggle-preview':
+            state.dosen.previewExpanded = !state.dosen.previewExpanded;
+            if (window.innerWidth < 640) {
+                state.dosen.mobileSubpage = state.dosen.previewExpanded ? 'preview' : null;
+            }
+            renderApp();
+            break;
+
+        case 'dosen-toggle-role-card': {
+            const code = actionEl.dataset.code;
+            if (!code) break;
+            if (state.dosen.previewExpanded) {
+                state.dosen.previewExpanded = false;
+                state.dosen.expandedRoleCodes = new Set(['PM', 'UIUX', 'FE', 'BE'].filter((c) => c !== code));
+            } else if (state.dosen.expandedRoleCodes.has(code)) {
+                state.dosen.expandedRoleCodes.delete(code);
+            } else {
+                state.dosen.expandedRoleCodes.add(code);
+            }
+            renderApp();
+            break;
+        }
+
+        case 'dosen-back-control':
+            await navigateToTab('dosen-control');
+            break;
+
+        case 'dosen-page': {
+            const nextPage = Number(actionEl.dataset.page || 1);
+            if (nextPage >= 1 && nextPage !== state.dosen.studentPage) {
+                state.dosen.studentPage = nextPage;
+                await loadDosenStudentsOnly();
+            }
+            break;
+        }
+
+        case 'dosen-open-detail':
+            await loadDosenStudentDetail(Number(actionEl.dataset.userId));
+            break;
+
+        case 'dosen-close-detail':
+            state.dosen.selectedStudentId = null;
+            state.dosen.studentDetail = null;
+            state.dosen.openRoleDropdown = null;
+            renderApp();
+            break;
+
+        case 'dosen-toggle-role-dropdown': {
+            const slot = Number(actionEl.dataset.slot);
+            state.dosen.openRoleDropdown = state.dosen.openRoleDropdown === slot ? null : slot;
+            renderApp();
+            break;
+        }
+
+        case 'dosen-pick-override-role': {
+            const slot = Number(actionEl.dataset.slot);
+            const roleId = Number(actionEl.dataset.roleId);
+            if (slot === 1) {
+                state.dosen.overrideRole1Id = roleId;
+                if (Number(state.dosen.overrideRole2Id) === roleId) {
+                    state.dosen.overrideRole2Id = null;
+                }
+            } else if (slot === 2 && Number(state.dosen.overrideRole1Id) !== roleId) {
+                state.dosen.overrideRole2Id = roleId;
+            }
+            state.dosen.openRoleDropdown = null;
+            renderApp();
+            break;
+        }
+
+        case 'dosen-save-detail':
+            if (state.dosen.overrideEnabled && !state.dosen.studentDetail?.evaluation?.is_locked && state.dosen.overrideRole1Id) {
+                const r = state.dosen.roles.find((rl) => Number(rl.id) === Number(state.dosen.overrideRole1Id));
+                state.modal = {
+                    type: 'confirm-override',
+                    scope: 'dosen',
+                    studentName: state.dosen.studentDetail?.student?.name || '',
+                    roleLabel: r ? roleFullTitle(r.code, r.name) : 'Peran Terpilih',
+                };
+                renderApp();
+            } else {
+                await executeDosenSaveStudentDetail();
+            }
+            break;
+
+        case 'dosen-confirm-override-save':
+            state.modal = null;
+            await executeDosenSaveStudentDetail();
+            break;
+
+        case 'dosen-reset-role':
+            await executeDosenResetStudentRole();
+            break;
+
+        case 'dosen-export':
+            await executeExportStudentsCsv(state.dosen.studentSearch);
+            break;
+
         case 'dosen-open-calendar':
             openDosenCalendarModal(actionEl.dataset.kind || 'registration');
             break;
@@ -1794,7 +2227,11 @@ document.addEventListener('click', async (event) => {
             break;
 
         case 'dosen-open-autogroup-confirm':
-            state.modal = { type: 'dosen-confirm-autogroup' };
+            if (window.innerWidth < 640) {
+                state.dosen.mobileSubpage = 'confirm-autogroup';
+            } else {
+                state.modal = { type: 'dosen-confirm-autogroup' };
+            }
             renderApp();
             break;
 
@@ -1823,9 +2260,66 @@ document.addEventListener('click', async (event) => {
             await executeDosenDeleteUser(Number(actionEl.dataset.userId));
             break;
 
+        case 'dosen-team-page':
+            state.dosen.teamPage = Number(actionEl.dataset.page || 1);
+            renderApp();
+            break;
+
+        case 'dosen-open-team-detail': {
+            const tid = Number(actionEl.dataset.teamId);
+            state.dosen.selectedTeamId = tid;
+            prefillGreenProjectForm(state.dosen.projectForm, state.dosen.teams, tid);
+            if (window.innerWidth < 640) {
+                state.dosen.mobileSubpage = 'team-detail';
+            } else {
+                state.modal = { type: 'green-team-detail', scope: 'dosen', teamId: tid };
+            }
+            renderApp();
+            break;
+        }
+
+        case 'dosen-close-team-detail':
+            state.dosen.selectedTeamId = null;
+            state.dosen.mobileSubpage = null;
+            state.modal = null;
+            renderApp();
+            break;
+
+        case 'dosen-open-project-edit': {
+            const tid = Number(actionEl.dataset.teamId || state.dosen.selectedTeamId);
+            prefillGreenProjectForm(state.dosen.projectForm, state.dosen.teams, tid);
+            if (window.innerWidth < 640) {
+                state.dosen.selectedTeamId = tid;
+                state.dosen.mobileSubpage = 'project-edit';
+            } else {
+                state.modal = { type: 'green-project-edit', scope: 'dosen', teamId: tid };
+            }
+            renderApp();
+            break;
+        }
+
         case 'dosen-save-project':
             await executeSaveGreenProject('dosen');
             break;
+
+        case 'dosen-open-assign-from-team': {
+            const tid = Number(actionEl.dataset.teamId || state.dosen.selectedTeamId || state.dosen.teams[0]?.id);
+            const teamObj = state.dosen.teams.find((t) => Number(t.id) === tid);
+            state.dosen.assignModal = {
+                open: true,
+                assistantId: teamObj?.supervisor?.id || state.dosen.assistants[0]?.id || null,
+                teamId: tid,
+                saving: false,
+            };
+            if (window.innerWidth < 640) {
+                state.dosen.selectedTeamId = tid;
+                state.dosen.mobileSubpage = 'assign-asprak';
+            } else {
+                state.modal = { type: 'dosen-assign-asprak' };
+            }
+            renderApp();
+            break;
+        }
 
         case 'dosen-open-assign-modal':
             state.dosen.assignModal = {
@@ -1873,7 +2367,11 @@ document.addEventListener('click', async (event) => {
                 renderApp();
                 break;
             }
-            state.modal = { type: 'dosen-confirm-bypass' };
+            if (window.innerWidth < 640) {
+                state.dosen.mobileSubpage = 'confirm-bypass';
+            } else {
+                state.modal = { type: 'dosen-confirm-bypass' };
+            }
             renderApp();
             break;
         }
@@ -1882,8 +2380,75 @@ document.addEventListener('click', async (event) => {
             await executeDosenCreateBypassTeam();
             break;
 
+        case 'dosen-open-delete-team': {
+            const tid = Number(actionEl.dataset.teamId);
+            const tname = actionEl.dataset.teamName || '';
+            if (window.innerWidth < 640) {
+                state.dosen.deleteTeamTarget = { id: tid, name: tname };
+                state.dosen.mobileSubpage = 'confirm-delete-team';
+            } else {
+                state.modal = { type: 'dosen-confirm-delete-team', teamId: tid, teamName: tname };
+            }
+            renderApp();
+            break;
+        }
+
+        case 'dosen-confirm-delete-team':
+            await executeDosenDeleteTeam(Number(actionEl.dataset.teamId));
+            break;
+
+        case 'dosen-open-archival':
+            state.modal = { type: 'dosen-archival' };
+            await loadDosenArchivableStudents();
+            break;
+
+        case 'archival-refresh':
+            await loadDosenArchivableStudents();
+            break;
+
+        case 'archival-submit':
+            await executeDosenArchiveSelected();
+            break;
+
+        case 'dosen-open-skills-modal':
+            state.dosen.skillsModal.roleId = state.dosen.skillsModal.roleId || state.dosen.roles[0]?.id || null;
+            state.modal = { type: 'dosen-skills' };
+            renderApp();
+            break;
+
+        case 'skills-pick-role':
+            state.dosen.skillsModal.roleId = Number(actionEl.dataset.roleId);
+            renderApp();
+            break;
+
+        case 'skills-add-submit':
+            await executeDosenAddSkill();
+            break;
+
+        case 'skills-delete-item':
+            await executeDosenDeleteSkill(Number(actionEl.dataset.skillId));
+            break;
+
+        case 'dosen-open-terms-modal': {
+            const s = state.dosen.settings || {};
+            state.dosen.termsModal = {
+                open: true,
+                terms: s.registration_terms || '',
+                academicYear: s.academic_year || '2026/2027',
+                saving: false,
+            };
+            state.modal = { type: 'dosen-terms' };
+            renderApp();
+            break;
+        }
+
+        case 'dosen-save-terms':
+            await executeDosenSaveTerms();
+            break;
+
         case 'dosen-open-complaint': {
             const cid = Number(actionEl.dataset.complaintId);
+            state.modal = null;
             state.initialComplaintId = cid;
             state.activeTab = 'dosen-complaint-detail';
             syncUrlToTab('dosen-complaint-detail', false, cid);
@@ -2148,6 +2713,7 @@ async function executeMasterAdminAddLecturer() {
             role: 'lecturer',
         });
         state.masterAdmin.form = { name: '', email: '', nip: '' };
+        state.masterAdmin.mobileSubpage = null;
         state.modal = {
             type: 'green-alert',
             title: 'Dosen Admin Berhasil Ditambahkan',
@@ -2174,6 +2740,8 @@ async function executeMasterAdminRevoke(userId) {
     renderApp();
     try {
         await deleteUser(userId);
+        state.masterAdmin.mobileSubpage = null;
+        state.masterAdmin.revokeTarget = null;
         state.modal = {
             type: 'green-alert',
             title: 'Hak Akses Dicabut',
@@ -2211,7 +2779,9 @@ async function executePractitionerSaveDetail() {
                 note: String(p.noteDraft || '').trim() || null,
             });
         } else {
-            await updateEvaluationNote(userId, String(p.noteDraft || '').trim() || null);
+            await verifyStudentEvaluation(userId, {
+                note: String(p.noteDraft || '').trim() || null,
+            });
         }
 
         await loadPractitionerData(true, true);
@@ -2220,7 +2790,7 @@ async function executePractitionerSaveDetail() {
         state.modal = {
             type: 'green-alert',
             title: p.overrideEnabled && !isLocked ? 'Override & Profil Disimpan' : 'Verifikasi Profil Tersimpan',
-            subtitle: 'Catatan evaluasi dan penyesuaian posisi mahasiswa berhasil diperbarui.',
+            subtitle: 'Catatan evaluasi dan verifikasi posisi mahasiswa berhasil diperbarui.',
             buttonLabel: 'Oke',
         };
     } catch (error) {
@@ -2265,9 +2835,82 @@ async function executePractitionerResetRole() {
     }
 }
 
-async function executePractitionerExportCsv() {
+async function executeDosenSaveStudentDetail() {
+    const d = state.dosen;
+    const userId = d.selectedStudentId;
+    if (!userId || !d.studentDetail) return;
+
+    const isLocked = Boolean(d.studentDetail.evaluation?.is_locked);
+    d.studentSaving = true;
+    renderApp();
+
     try {
-        const res = await fetchEvaluations({ per_page: 'all', search: state.practitioner.search || undefined });
+        if (d.overrideEnabled && !isLocked && d.overrideRole1Id) {
+            await overrideStudentRole(userId, {
+                final_role_id: Number(d.overrideRole1Id),
+                role_2_id: d.overrideRole2Id ? Number(d.overrideRole2Id) : null,
+                note: String(d.noteDraft || '').trim() || null,
+            });
+        } else {
+            await verifyStudentEvaluation(userId, {
+                note: String(d.noteDraft || '').trim() || null,
+            });
+        }
+
+        await loadDosenData(true);
+        await loadDosenStudentDetail(userId);
+
+        state.modal = {
+            type: 'green-alert',
+            title: d.overrideEnabled && !isLocked ? 'Override & Profil Disimpan' : 'Verifikasi Profil Tersimpan',
+            subtitle: 'Evaluasi peran mahasiswa berhasil diperbarui.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menyimpan Evaluasi',
+            subtitle: formatApiError(error, 'Tidak dapat menyimpan evaluasi mahasiswa.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        d.studentSaving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenResetStudentRole() {
+    const d = state.dosen;
+    const userId = d.selectedStudentId;
+    if (!userId) return;
+    d.studentSaving = true;
+    renderApp();
+    try {
+        await resetStudentRole(userId);
+        await loadDosenData(true);
+        await loadDosenStudentDetail(userId);
+        state.modal = {
+            type: 'green-alert',
+            title: 'Role Direset ke Saran Sistem',
+            subtitle: 'Posisi final mahasiswa berhasil dikembalikan ke rekomendasi awal sistem.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Mereset Role',
+            subtitle: formatApiError(error, 'Tidak dapat mereset posisi final mahasiswa.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        d.studentSaving = false;
+        renderApp();
+    }
+}
+
+async function executeExportStudentsCsv(searchQuery = '') {
+    try {
+        const res = await fetchEvaluations({ per_page: 'all', search: searchQuery || undefined });
         const list = Array.isArray(res?.data) ? res.data : [];
         const headers = ['NIM', 'Nama Mahasiswa', 'Email', 'Role Utama', 'Role Sekunder', 'Score', 'Status'];
         const rows = list.map((r) => [
@@ -2277,7 +2920,7 @@ async function executePractitionerExportCsv() {
             r.final_role ? roleFullTitle(r.final_role.code, r.final_role.name) : '-',
             r.role_2 ? roleFullTitle(r.role_2.code, r.role_2.name) : '-',
             `${Math.round(Number(r.recommended_score ?? r.score_role_1 ?? 0))}/100`,
-            r.is_locked ? 'Verified' : (r.is_overridden ? 'Override' : 'Pending'),
+            r.is_verified || r.is_locked ? 'Verified' : 'Pending',
         ]);
         downloadCsvFile('daftar_mahasiswa_skillset_sipad.csv', headers, rows);
     } catch (error) {
@@ -2335,7 +2978,7 @@ async function executeSaveGreenProject(scope) {
     }
 
     if (isDosen) {
-        state.dosen.busyAction = 'project';
+        state.dosen.projectSubmitting = true;
     } else {
         state.practitioner.projectSubmitting = true;
     }
@@ -2349,8 +2992,10 @@ async function executeSaveGreenProject(scope) {
         });
         if (isDosen) {
             await loadDosenData(true);
+            state.dosen.mobileSubpage = state.dosen.selectedTeamId ? 'team-detail' : null;
         } else {
             await loadPractitionerData(true, true);
+            state.practitioner.teamSubpage = state.practitioner.selectedTeamId ? 'detail' : null;
         }
         state.modal = {
             type: 'green-alert',
@@ -2367,7 +3012,7 @@ async function executeSaveGreenProject(scope) {
         };
     } finally {
         if (isDosen) {
-            state.dosen.busyAction = '';
+            state.dosen.projectSubmitting = false;
         } else {
             state.practitioner.projectSubmitting = false;
         }
@@ -2411,7 +3056,11 @@ function openDosenCalendarModal(kind) {
         endIso,
         saving: false,
     };
-    state.modal = { type: 'dosen-calendar' };
+    if (window.innerWidth < 640) {
+        state.dosen.mobileSubpage = 'calendar';
+    } else {
+        state.modal = { type: 'dosen-calendar' };
+    }
     renderApp();
 }
 
@@ -2467,6 +3116,7 @@ async function executeSaveDosenCalendar() {
         }
         state.dosen.settings = res?.data || state.dosen.settings;
         state.dosen.calendarModal = null;
+        state.dosen.mobileSubpage = null;
         state.modal = null;
         renderApp();
     } catch (error) {
@@ -2510,6 +3160,7 @@ async function executeDosenAutoGroup() {
     renderApp();
     try {
         const res = await autoGroupTeams();
+        state.dosen.mobileSubpage = null;
         await loadDosenData(true);
         state.modal = {
             type: 'green-alert',
@@ -2618,6 +3269,7 @@ async function executeDosenAssignSupervisor() {
     renderApp();
     try {
         await assignTeamSupervisor(Number(teamId), Number(am.assistantId));
+        state.dosen.mobileSubpage = state.dosen.selectedTeamId ? 'team-detail' : null;
         await loadDosenData(true);
         state.modal = {
             type: 'green-alert',
@@ -2732,6 +3384,7 @@ async function executeDosenCreateBypassTeam() {
         state.dosen.bypassForm.team_name = '';
         state.dosen.bypassForm.memberQuery = '';
         state.dosen.bypassForm.members = [];
+        state.dosen.mobileSubpage = null;
         await loadDosenData(true);
         state.modal = {
             type: 'green-alert',
@@ -2748,6 +3401,161 @@ async function executeDosenCreateBypassTeam() {
         };
     } finally {
         state.dosen.busyAction = '';
+        renderApp();
+    }
+}
+
+async function executeDosenDeleteTeam(teamId) {
+    state.dosen.busyAction = 'delete-team';
+    renderApp();
+    try {
+        await deleteTeam(teamId);
+        state.dosen.mobileSubpage = null;
+        state.dosen.deleteTeamTarget = null;
+        await loadDosenData(true);
+        state.modal = {
+            type: 'green-alert',
+            title: 'Tim Dihapus',
+            subtitle: 'Tim khusus berhasil dihapus dan anggotanya dikembalikan ke daftar reguler.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menghapus Tim',
+            subtitle: formatApiError(error, 'Tidak dapat menghapus tim ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.dosen.busyAction = '';
+        renderApp();
+    }
+}
+
+async function loadDosenArchivableStudents() {
+    const ar = state.dosen.archival;
+    ar.loading = true;
+    ar.selectedIds = new Set();
+    renderApp();
+    try {
+        const res = await fetchArchivableStudents({
+            angkatan: ar.year || undefined,
+            search: ar.search || undefined,
+        });
+        ar.list = Array.isArray(res?.data) ? res.data : [];
+    } catch (error) {
+        ar.list = [];
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Memuat Data Arsip',
+            subtitle: formatApiError(error, 'Tidak dapat mengambil daftar mahasiswa aktif.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        ar.loading = false;
+        renderApp();
+    }
+}
+
+async function executeDosenArchiveSelected() {
+    const ar = state.dosen.archival;
+    const ids = Array.from(ar.selectedIds);
+    if (ids.length === 0) return;
+
+    ar.saving = true;
+    renderApp();
+    try {
+        const res = await archiveStudents(ids);
+        await loadDosenData(true);
+        state.modal = {
+            type: 'green-alert',
+            title: 'Pengarsipan Berhasil',
+            subtitle: res?.message || `${ids.length} akun mahasiswa berhasil diarsipkan.`,
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Mengarsipkan Mahasiswa',
+            subtitle: formatApiError(error, 'Terjadi kesalahan saat mengarsipkan akun mahasiswa.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        ar.saving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenAddSkill() {
+    const sm = state.dosen.skillsModal;
+    const name = String(sm.newSkillName || '').trim();
+    const roleId = sm.roleId || state.dosen.roles[0]?.id;
+    if (!name || !roleId) return;
+
+    sm.saving = true;
+    renderApp();
+    try {
+        await createSkill({ role_id: Number(roleId), name });
+        sm.newSkillName = '';
+        await loadDosenData(true);
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menambah Skillset',
+            subtitle: formatApiError(error, 'Tidak dapat menambahkan item skillset.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        sm.saving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenDeleteSkill(skillId) {
+    if (!skillId) return;
+    state.dosen.skillsModal.saving = true;
+    renderApp();
+    try {
+        await deleteSkill(skillId);
+        await loadDosenData(true);
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menghapus Skillset',
+            subtitle: formatApiError(error, 'Tidak dapat menghapus item skillset ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.dosen.skillsModal.saving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenSaveTerms() {
+    const tm = state.dosen.termsModal;
+    tm.saving = true;
+    renderApp();
+    try {
+        const res = await updateSettings({
+            registration_terms: String(tm.terms || '').trim(),
+            academic_year: String(tm.academicYear || '').trim(),
+        });
+        state.dosen.settings = res?.data || state.dosen.settings;
+        state.modal = {
+            type: 'green-alert',
+            title: 'Pengaturan Disimpan',
+            subtitle: 'Syarat pendaftaran dan tahun ajaran aktif berhasil diperbarui.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menyimpan Pengaturan',
+            subtitle: formatApiError(error, 'Tidak dapat memperbarui syarat pendaftaran.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        tm.saving = false;
         renderApp();
     }
 }

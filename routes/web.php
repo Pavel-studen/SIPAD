@@ -134,6 +134,22 @@ Route::get('/dosen/bypass', function () {
     return view('student.portal', ['initialSection' => 'dosen-bypass']);
 })->name('dosen.bypass');
 
+Route::get('/dosen/mahasiswa', function () {
+    return view('student.portal', ['initialSection' => 'dosen-students']);
+})->name('dosen.students');
+
+Route::get('/dosen/result', function () {
+    return view('student.portal', ['initialSection' => 'dosen-result']);
+})->name('dosen.result');
+
+Route::get('/dosen/hasil-pengacakan', function () {
+    return view('student.portal', ['initialSection' => 'dosen-result']);
+})->name('dosen.result.alias');
+
+Route::get('/lecturer/result', function () {
+    return view('student.portal', ['initialSection' => 'dosen-result']);
+})->name('lecturer.result');
+
 Route::get('/dosen/pengaduan', function () {
     return view('student.portal', ['initialSection' => 'dosen-complaints']);
 })->name('dosen.complaints');
