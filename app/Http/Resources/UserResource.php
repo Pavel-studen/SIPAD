@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\UserRole;
+use App\Models\AppSetting;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,8 +20,23 @@ class UserResource extends JsonResource
             ? $this->user_role
             : ($this->user_role ? UserRole::tryFrom((string) $this->user_role) : null);
 
-        $hasProfile = $this->relationLoaded('studentProfile') && $this->studentProfile !== null;
+        $hasStudentProfile = $this->relationLoaded('studentProfile') && $this->studentProfile !== null;
         $isLocked = $this->relationLoaded('evaluation') && (bool) ($this->evaluation?->is_locked ?? false);
+        $isBypass = (bool) ($this->studentProfile?->is_bypass ?? false);
+
+        $hasProfile = false;
+        if ($hasStudentProfile && (bool) $this->studentProfile->role_1_id) {
+            if ($isBypass) {
+                $hasProfile = true;
+            } else {
+                $isRole2Required = $request->attributes->get('_is_role_2_required');
+                if ($isRole2Required === null) {
+                    $isRole2Required = AppSetting::isRole2Required();
+                    $request->attributes->set('_is_role_2_required', $isRole2Required);
+                }
+                $hasProfile = ! $isRole2Required || (bool) $this->studentProfile->role_2_id;
+            }
+        }
 
         return [
             'id' => $this->id,
@@ -33,8 +49,8 @@ class UserResource extends JsonResource
             'role_label' => $roleEnum?->label(),
             'avatar_link' => $this->avatar_link,
             'status' => $this->status,
-            'is_bypass' => (bool) ($this->studentProfile?->is_bypass ?? false),
-            'has_profile' => $hasProfile && (bool) ($this->studentProfile?->role_1_id),
+            'is_bypass' => $isBypass,
+            'has_profile' => $hasProfile,
             'is_locked' => $isLocked,
             'student_profile' => new StudentProfileResource($this->whenLoaded('studentProfile')),
             'created_at' => $this->created_at?->toISOString(),

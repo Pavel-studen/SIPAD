@@ -18,6 +18,20 @@ function shortRoleName(roleObj) {
     return roleFullTitle(roleObj.code, roleObj.name);
 }
 
+function resolveEvaluationStatus(row) {
+    const isLocked = Boolean(row?.is_locked);
+    const isOverridden = Boolean(row?.is_overridden);
+    const isVerified = Boolean(row?.is_verified || isLocked);
+
+    if (isOverridden) {
+        return { key: 'overriden', label: 'Overriden', isLocked };
+    }
+    if (isVerified) {
+        return { key: 'verified', label: 'Verified', isLocked };
+    }
+    return { key: 'pending', label: 'Pending', isLocked };
+}
+
 function renderPaginationControls(currentPage, lastPage, actionName) {
     const pages = [];
     for (let i = 1; i <= lastPage; i++) {
@@ -266,8 +280,9 @@ function renderDetailPanelBody({
                 </div>
 
                 ${isLocked ? `
-                    <p class="text-[11px] text-[#308242] bg-[#F0FAF2] border border-[#B7E1C1] rounded-[4px] px-2.5 py-1.5">
-                        Status mahasiswa ini sudah terkunci (Verified). Manual override dikunci oleh Dosen.
+                    <p class="text-[11px] text-[#308242] bg-[#F0FAF2] border border-[#B7E1C1] rounded-[4px] px-2.5 py-1.5 inline-flex items-center gap-1.5 w-full">
+                        ${uiIcons.lockClosed('w-3.5 h-3.5 shrink-0')}
+                        <span>Status mahasiswa ini sudah terkunci (${isOverridden ? 'Overriden' : 'Verified'}). Manual override dikunci oleh Dosen.</span>
                     </p>
                 ` : ''}
 
@@ -364,10 +379,14 @@ export function renderGreenStudentDirectory({
             const score = Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0));
             const role1Label = row.final_role ? shortRoleName(row.final_role) : (row.role_1 ? shortRoleName(row.role_1) : '-');
             const role2Label = row.role_2 ? shortRoleName(row.role_2) : '-';
-            const isVerified = Boolean(row.is_verified || row.is_locked);
-            const statusHtml = isVerified
-                ? '<span class="text-[#308242] font-semibold text-[11.5px]">Verified</span>'
-                : '<span class="text-[#DC2626] font-semibold text-[11.5px]">Pending</span>';
+            const evalStatus = resolveEvaluationStatus(row);
+            const lockIconHtml = evalStatus.isLocked
+                ? `<span title="Terkunci">${uiIcons.lockClosed('w-3.5 h-3.5 shrink-0')}</span>`
+                : '';
+            const statusToneClass = evalStatus.key === 'verified'
+                ? 'text-[#308242]'
+                : (evalStatus.key === 'overriden' ? 'text-amber-600' : 'text-[#DC2626]');
+            const statusHtml = `<span class="inline-flex items-center gap-1 ${statusToneClass} font-semibold text-[11.5px] whitespace-nowrap"><span>${evalStatus.label}</span>${lockIconHtml}</span>`;
 
             return `
                 <tr class="${isSelected ? 'bg-[#EBF7EE]' : 'bg-white hover:bg-[#F7FCF8]'} border-b border-[#E5F2E9] last:border-b-0 transition">
@@ -404,10 +423,16 @@ export function renderGreenStudentDirectory({
             const score = Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0));
             const role1Label = row.final_role ? shortRoleName(row.final_role) : (row.role_1 ? shortRoleName(row.role_1) : '-');
             const role2Label = row.role_2 ? shortRoleName(row.role_2) : '-';
-            const isVerified = Boolean(row.is_verified || row.is_locked);
-            const badgeHtml = isVerified
-                ? '<span class="bg-[#308242] text-white text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shrink-0">Verified</span>'
-                : '<span class="bg-white border border-[#DC2626] text-[#DC2626] text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shrink-0">Pending</span>';
+            const evalStatus = resolveEvaluationStatus(row);
+            const lockIconHtml = evalStatus.isLocked
+                ? `<span title="Terkunci">${uiIcons.lockClosed('w-3 h-3 shrink-0')}</span>`
+                : '';
+            const badgeToneClass = evalStatus.key === 'verified'
+                ? 'bg-[#308242] text-white'
+                : (evalStatus.key === 'overriden'
+                    ? 'bg-amber-50 border border-amber-300 text-amber-800'
+                    : 'bg-white border border-[#DC2626] text-[#DC2626]');
+            const badgeHtml = `<span class="inline-flex items-center gap-1 ${badgeToneClass} text-[11px] font-semibold px-2.5 py-1 rounded-[6px] shrink-0"><span>${evalStatus.label}</span>${lockIconHtml}</span>`;
 
             return `
                 <div class="border border-[#B7E1C1] bg-white rounded-[10px] p-4 space-y-3 shadow-[0_2px_8px_rgba(48,130,66,0.04)]">

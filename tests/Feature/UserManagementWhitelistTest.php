@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
+use App\Models\Role;
 use App\Models\StudentProfile;
 use App\Models\StudentRoleEvaluation;
 use App\Models\Team;
 use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Laravel\Sanctum\Sanctum;
@@ -374,5 +377,67 @@ class UserManagementWhitelistTest extends TestCase
             ]);
 
         $this->assertDatabaseHas('users', ['id' => $student->id]);
+    }
+
+    public function test_user_has_profile_respects_role_2_required_setting(): void
+    {
+        $this->seed(RoleSeeder::class);
+
+        $lecturer = User::factory()->lecturer()->create();
+        Sanctum::actingAs($lecturer);
+
+        $rolePm = Role::where('code', 'PM')->firstOrFail();
+        $roleFe = Role::where('code', 'FE')->firstOrFail();
+
+        $oneRoleStudent = User::factory()->student()->create(['email' => 'satu.role@mail.ugm.ac.id']);
+        StudentProfile::create([
+            'user_id' => $oneRoleStudent->id,
+            'nim' => '23/800001/SV/40001',
+            'is_bypass' => false,
+            'role_1_id' => $rolePm->id,
+            'role_2_id' => null,
+        ]);
+
+        $twoRoleStudent = User::factory()->student()->create(['email' => 'dua.role@mail.ugm.ac.id']);
+        StudentProfile::create([
+            'user_id' => $twoRoleStudent->id,
+            'nim' => '23/800002/SV/40002',
+            'is_bypass' => false,
+            'role_1_id' => $rolePm->id,
+            'role_2_id' => $roleFe->id,
+        ]);
+
+        $bypassStudent = User::factory()->student()->create(['email' => 'bypass.role@mail.ugm.ac.id']);
+        StudentProfile::create([
+            'user_id' => $bypassStudent->id,
+            'nim' => '23/800003/SV/40003',
+            'is_bypass' => true,
+            'role_1_id' => $rolePm->id,
+            'role_2_id' => null,
+        ]);
+
+        // When role 2 is optional, 1 role is enough for Form Filled (has_profile = true)
+        AppSetting::setValue('is_role_2_required', 'false');
+        AppSetting::setValue('is_role_2_mandatory', 'false');
+
+        $optionalRes = $this->getJson('/api/users?user_role=student&all=true');
+        $optionalRes->assertStatus(200);
+        $optionalData = collect($optionalRes->json('data'))->keyBy('id');
+
+        $this->assertTrue($optionalData[$oneRoleStudent->id]['has_profile']);
+        $this->assertTrue($optionalData[$twoRoleStudent->id]['has_profile']);
+        $this->assertTrue($optionalData[$bypassStudent->id]['has_profile']);
+
+        // When role 2 is required, regular student with only 1 role has has_profile = false (Not Submitted)
+        AppSetting::setValue('is_role_2_required', 'true');
+        AppSetting::setValue('is_role_2_mandatory', 'true');
+
+        $requiredRes = $this->getJson('/api/users?user_role=student&all=true');
+        $requiredRes->assertStatus(200);
+        $requiredData = collect($requiredRes->json('data'))->keyBy('id');
+
+        $this->assertFalse($requiredData[$oneRoleStudent->id]['has_profile']);
+        $this->assertTrue($requiredData[$twoRoleStudent->id]['has_profile']);
+        $this->assertTrue($requiredData[$bypassStudent->id]['has_profile']);
     }
 }

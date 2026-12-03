@@ -139,7 +139,7 @@ export function renderAuthScreen(state) {
     return `
         <div class="min-h-dvh flex flex-col bg-white">
             <!-- Header matching Landing Page.png + Official White SVG Logo -->
-            <header class="bg-[#0773DF] text-white h-[60px] sm:h-[68px] w-full shrink-0 shadow-xs">
+            <header class="bg-[#0773DF] text-white h-[60px] sm:h-[68px] w-full shrink-0 sticky top-0 z-30 shadow-xs">
                 <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
                     <button
                         type="button"

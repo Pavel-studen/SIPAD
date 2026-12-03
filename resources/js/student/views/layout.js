@@ -306,7 +306,7 @@ export function renderHeader(state) {
         `;
 
     return `
-        <header class="${isGreen ? 'bg-[#308242]' : 'bg-[#0773DF]'} text-white h-[60px] sm:h-[64px] w-full shrink-0 relative z-30 shadow-xs">
+        <header class="${isGreen ? 'bg-[#308242]' : 'bg-[#0773DF]'} text-white h-[60px] sm:h-[64px] w-full shrink-0 sticky top-0 z-30 shadow-xs">
             <div class="max-w-[1360px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
                 ${leftSlotHtml}
 
