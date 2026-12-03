@@ -237,6 +237,11 @@ export async function updateEvaluationNote(userId, note) {
     return res.data;
 }
 
+export async function verifyStudentEvaluation(userId, payload = {}) {
+    const res = await api.post(`/evaluations/${userId}/verify`, payload);
+    return res.data;
+}
+
 export async function overrideStudentRole(userId, payload) {
     const res = await api.patch(`/evaluations/${userId}/override`, payload);
     return res.data;
@@ -280,6 +285,43 @@ export async function assignTeamSupervisor(teamId, supervisorId) {
 
 export async function storeExclusiveTeam(payload) {
     const res = await api.post('/teams/exclusive', payload);
+    return res.data;
+}
+
+export async function deleteTeam(teamId) {
+    const res = await api.delete(`/teams/${teamId}`);
+    return res.data;
+}
+
+// --- Student Archival Management Endpoints ---
+export async function fetchArchivableStudents(params = {}) {
+    const res = await api.get('/students/archivable', { params });
+    return res.data;
+}
+
+export async function archiveStudents(userIds) {
+    const res = await api.post('/students/archive', { user_ids: userIds });
+    return res.data;
+}
+
+export async function unarchiveStudents(userIds) {
+    const res = await api.post('/students/unarchive', { user_ids: userIds });
+    return res.data;
+}
+
+// --- Master Skillset Management Endpoints ---
+export async function createSkill(payload) {
+    const res = await api.post('/skills', payload);
+    return res.data;
+}
+
+export async function updateSkill(id, payload) {
+    const res = await api.put(`/skills/${id}`, payload);
+    return res.data;
+}
+
+export async function deleteSkill(id) {
+    const res = await api.delete(`/skills/${id}`);
     return res.data;
 }
 

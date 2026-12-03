@@ -1,17 +1,115 @@
-import { uiIcons } from '../icons.js';
+import { flower8Petal, roleIcon, uiIcons } from '../icons.js';
 import {
     escapeHtml,
-    formatDateIndo,
+    normalizeRoleCode,
     parseComplaintText,
+    roleDisplayTag,
+    roleModalSectionTitle,
 } from '../utils.js';
+import { renderGreenComplaintDetail, renderGreenTeamResults } from './greenShared.js';
+
+function renderAsprakMobileTeamDetail(team, complaints) {
+    const members = Array.isArray(team.members) ? team.members : [];
+    const roleOrder = ['PM', 'UIUX', 'FE', 'BE'];
+    const groupedRows = roleOrder.map((code) => ({
+        code,
+        title: roleModalSectionTitle(code),
+        members: members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === code),
+    }));
+
+    const teamComplaints = (complaints || []).filter(
+        (c) => Number(c.team_id) === Number(team.id)
+    );
+
+    const resolveMemberRoleLabel = (userId) => {
+        const matched = members.find((m) => Number(m.user_id) === Number(userId));
+        return matched?.role ? roleDisplayTag(matched.role.code, matched.role.name) : 'Anggota';
+    };
+
+    return `
+        <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
+            <h1 class="text-[20px] font-bold text-[#486284]">Anggota kelompok</h1>
+
+            <div class="space-y-2.5">
+                ${groupedRows.map((section) => `
+                    <div class="space-y-1">
+                        <p class="text-[12.5px] font-bold text-[#486284]">${escapeHtml(section.title)}</p>
+                        ${section.members.length === 0 ? `
+                            <div class="bg-[#EAF6EC] rounded-[8px] px-3.5 py-3 flex items-center gap-2.5 text-[13px] italic text-[#5F7693]">
+                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242]/60 shrink-0')}
+                                <span>Belum ada anggota</span>
+                            </div>
+                        ` : section.members.map((member) => `
+                            <div class="bg-[#BFE6C8] rounded-[8px] px-3.5 py-3 flex items-center gap-2.5 text-[13.5px] font-medium text-[#181C1F]">
+                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242] shrink-0')}
+                                <span class="truncate">${escapeHtml(member.name || member.email || 'Mahasiswa')}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `).join('')}
+            </div>
+
+            <hr class="border-t-2 border-[#308242] my-1.5" />
+
+            <div class="space-y-2.5">
+                <h2 class="text-[20px] font-bold text-[#486284]">Pengaduan</h2>
+                ${teamComplaints.length === 0 ? `
+                    <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[12px] px-4 py-6 text-center space-y-2.5">
+                        ${flower8Petal('w-12 h-12 mx-auto', 'green')}
+                        <p class="text-[14px] font-semibold text-[#486284]">Tidak ada pengaduan</p>
+                    </div>
+                ` : `
+                    <div class="space-y-3">
+                        ${teamComplaints.map((c) => {
+                            const parsed = parseComplaintText(c.description);
+                            const roleTag = resolveMemberRoleLabel(c.reported?.id);
+                            return `
+                                <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-4 space-y-2.5">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <p class="text-[12.5px] font-bold text-[#181C1F] leading-snug">
+                                            ${escapeHtml(roleTag)} - ${escapeHtml(c.reported?.name || '-')} (${escapeHtml(c.reported?.nim || '-')})
+                                        </p>
+                                        ${c.is_reviewed ? '<span class="shrink-0 text-[10px] font-semibold bg-[#308242] text-white px-2 py-0.5 rounded">Ditinjau</span>' : ''}
+                                    </div>
+                                    <p class="text-[12.5px] text-[#486284] leading-relaxed line-clamp-3">
+                                        ${escapeHtml(parsed.details)}
+                                    </p>
+                                    <p class="text-[12.5px] font-bold text-[#181C1F]">
+                                        ${escapeHtml(parsed.reason)}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        data-action="asprak-open-complaint"
+                                        data-complaint-id="${c.id}"
+                                        class="w-full min-h-[42px] bg-white active:bg-[#D5EEDC] border border-[#308242] text-[#308242] font-semibold text-[13px] rounded-[8px] cursor-pointer"
+                                    >
+                                        Detail Pengaduan
+                                    </button>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `}
+            </div>
+
+            <button
+                type="button"
+                data-action="asprak-close-mobile-team"
+                class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14.5px] rounded-[8px] shadow-xs cursor-pointer"
+            >
+                Selesai
+            </button>
+        </div>
+    `;
+}
 
 function renderAsprakDashboard(state) {
-    const { loading, loaded, error, teams } = state.asprak;
+    const { loading, loaded, error, teams, complaints, selectedTeamId, mobileSubpage } = state.asprak;
 
     if (loading && !loaded) {
         return `
             <div class="w-full max-w-[600px] mx-auto relative z-10 py-16 flex flex-col items-center justify-center gap-3">
-                <div class="w-9 h-9 rounded-full border-4 border-[#C0DDF9] border-t-[#0773DF] animate-spin"></div>
+                <div class="w-9 h-9 rounded-full border-4 border-[#C5E9CD] border-t-[#308242] animate-spin"></div>
                 <p class="text-[13px] font-medium text-[#486284]">Memuat daftar tim bimbingan PAD...</p>
             </div>
         `;
@@ -19,43 +117,43 @@ function renderAsprakDashboard(state) {
 
     if (error && !loaded) {
         return `
-            <div class="w-full max-w-[560px] mx-auto relative z-10 border border-[#83B9EF] bg-white p-6 text-center space-y-3">
+            <div class="w-full max-w-[560px] mx-auto relative z-10 border-[1.5px] border-[#308242] bg-white p-6 text-center space-y-3 rounded-[4px]">
                 <p class="text-[14px] font-semibold text-[#486284]">${escapeHtml(error)}</p>
-                <button type="button" data-action="retry-tab" class="bg-[#0773DF] hover:bg-[#0561BF] text-white text-[13px] font-semibold px-4 py-2 rounded-[5px] cursor-pointer">
+                <button type="button" data-action="retry-tab" class="bg-[#308242] hover:bg-[#256834] text-white text-[13px] font-semibold px-4 py-2 rounded-[5px] cursor-pointer">
                     Muat Ulang
                 </button>
             </div>
         `;
     }
 
-    return `
-        <div class="w-full max-w-[640px] mx-auto relative z-10 flex flex-col items-center">
-            <!-- Title Box -->
-            <div class="w-full max-w-[540px] border border-[#83B9EF] bg-white px-5 py-2.5 sm:py-3 text-center mb-6 sm:mb-7">
-                <h1 class="text-[26px] sm:text-[34px] font-bold text-[#486284] leading-tight">Selamat Datang</h1>
+    const desktopView = `
+        <div class="hidden sm:flex w-full max-w-[640px] mx-auto relative z-10 flex-col items-center">
+            <!-- Title Box matching UI_DESKTOP/UI_ASISTEN_PRAKTIKUM/Dashboard & Detail Kelompok.png -->
+            <div class="w-full max-w-[540px] border-[1.5px] border-[#308242] bg-white px-5 py-3 text-center mb-7 shadow-[0_2px_10px_rgba(48,130,66,0.05)]">
+                <h1 class="text-[32px] font-bold text-[#486284] leading-tight">Selamat Datang</h1>
             </div>
 
-            <!-- Striped Teams Table Card -->
-            <div class="w-full max-w-[580px] shadow-2xs">
-                <div class="border border-[#83B9EF] border-b-0 bg-white py-3 px-4 text-center">
-                    <h2 class="text-[14px] sm:text-[15.5px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
+            <!-- Striped Green Teams Table Card -->
+            <div class="w-full max-w-[580px] shadow-[0_3px_14px_rgba(48,130,66,0.06)]">
+                <div class="border-[1.5px] border-[#308242] border-b-0 bg-white py-3 px-4 text-center">
+                    <h2 class="text-[15.5px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
                 </div>
 
-                <div class="border border-[#83B9EF]/60 max-h-[305px] overflow-y-auto sipad-scroll bg-[#C0DDF9]">
-                    <div class="bg-[#C0DDF9] sticky top-0 z-10 grid grid-cols-[95px_1fr_72px] sm:grid-cols-[120px_1fr_84px] px-3.5 sm:px-5 py-2.5 text-[12px] sm:text-[13px] font-bold text-[#181C1F] items-center border-b border-[#83B9EF]/40">
+                <div class="border-[1.5px] border-[#308242] max-h-[320px] overflow-y-auto sipad-scroll-green bg-[#C5E9CD]">
+                    <div class="bg-[#C5E9CD] sticky top-0 z-10 grid grid-cols-[120px_1fr_84px] px-5 py-2.5 text-[13px] font-bold text-[#143D20] items-center border-b border-[#72C384]">
                         <span class="text-center">Tim</span>
                         <span class="text-center">Project Owner</span>
                         <span class="text-center">Detail</span>
                     </div>
 
                     ${teams.length === 0 ? `
-                        <div class="bg-[#A2CEF9] px-5 py-8 text-center text-[13px] font-medium text-[#486284]">
+                        <div class="bg-[#AEE2BA] px-5 py-8 text-center text-[13px] font-medium text-[#181C1F]">
                             Belum ada kelompok PAD yang ditugaskan kepada Anda sebagai pembimbing.
                         </div>
                     ` : teams.map((team, idx) => {
                         const poName = team.project?.owner_display_name || team.project?.owner?.name || 'Belum diatur';
                         return `
-                            <div class="${idx % 2 === 0 ? 'bg-[#A2CEF9]' : 'bg-[#C0DDF9]'} grid grid-cols-[95px_1fr_72px] sm:grid-cols-[120px_1fr_84px] px-3.5 sm:px-5 py-3 items-center gap-2 text-[12px] sm:text-[13px] text-[#181C1F]">
+                            <div class="${idx % 2 === 0 ? 'bg-[#AEE2BA]' : 'bg-[#C5E9CD]'} grid grid-cols-[120px_1fr_84px] px-5 py-3 items-center gap-2 text-[13px] text-[#181C1F]">
                                 <span class="font-medium text-center">Kelompok ${escapeHtml(team.id)}</span>
                                 <span class="text-center sm:text-left truncate px-1">${escapeHtml(poName)}</span>
                                 <div class="flex justify-center">
@@ -64,9 +162,9 @@ function renderAsprakDashboard(state) {
                                         data-action="asprak-open-team"
                                         data-team-id="${team.id}"
                                         aria-label="Lihat Detail Kelompok ${escapeHtml(team.id)}"
-                                        class="w-9 h-9 sm:w-8 sm:h-8 rounded-[6px] bg-white hover:bg-[#EDF5FF] flex items-center justify-center shadow-2xs transition cursor-pointer"
+                                        class="w-8 h-8 rounded-[6px] bg-white hover:bg-[#EAF6EC] border border-[#308242]/35 flex items-center justify-center shadow-2xs transition cursor-pointer"
                                     >
-                                        ${uiIcons.fileText('w-4 h-4 text-[#0773DF]')}
+                                        ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
                                     </button>
                                 </div>
                             </div>
@@ -74,263 +172,92 @@ function renderAsprakDashboard(state) {
                     }).join('')}
                 </div>
             </div>
-
-            <!-- Action Shortcut to Input Proyek -->
-            <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
-                <button
-                    type="button"
-                    data-action="asprak-go-project"
-                    data-team-id="${teams[0]?.id || ''}"
-                    ${teams.length === 0 ? 'disabled' : ''}
-                    class="bg-[#0773DF] hover:bg-[#0561BF] disabled:opacity-50 text-white font-semibold text-[12.5px] sm:text-[13px] px-5 py-2.5 min-h-[42px] rounded-[6px] inline-flex items-center gap-2 transition shadow-xs cursor-pointer"
-                >
-                    <span>+ Input / Edit Detail Proyek</span>
-                </button>
-            </div>
         </div>
     `;
-}
 
-function renderAsprakComplaintDetail(state) {
-    const { detailComplaintLoading, detailComplaint, reviewingId } = state.asprak;
+    const selectedMobileTeam = mobileSubpage === 'team-detail' && selectedTeamId
+        ? teams.find((t) => Number(t.id) === Number(selectedTeamId))
+        : null;
 
-    if (detailComplaintLoading && !detailComplaint) {
-        return `
-            <div class="w-full max-w-[520px] mx-auto relative z-10 py-16 flex flex-col items-center justify-center gap-3">
-                <div class="w-9 h-9 rounded-full border-4 border-[#C0DDF9] border-t-[#0773DF] animate-spin"></div>
-                <p class="text-[13px] font-medium text-[#486284]">Memuat detail pengaduan...</p>
+    const mobileView = selectedMobileTeam
+        ? renderAsprakMobileTeamDetail(selectedMobileTeam, complaints)
+        : `
+            <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="space-y-0.5">
+                        <h1 class="text-[24px] font-bold text-[#486284] tracking-tight">Selamat Datang</h1>
+                        <p class="text-[14px] font-medium text-[#5F7693]">Asisten Praktikum</p>
+                    </div>
+                    ${flower8Petal('w-12 h-12 shrink-0', 'green')}
+                </div>
+
+                <h2 class="text-[16px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
+
+                ${teams.length === 0 ? `
+                    <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[12px] p-6 text-center space-y-2.5">
+                        ${flower8Petal('w-12 h-12 mx-auto', 'green')}
+                        <p class="text-[13.5px] font-medium text-[#486284]">
+                            Belum ada kelompok PAD yang ditugaskan kepada Anda sebagai pembimbing.
+                        </p>
+                    </div>
+                ` : `
+                    <div class="space-y-3">
+                        ${teams.map((team) => {
+                            const poName = team.project?.owner_display_name || team.project?.owner?.name || 'Belum diatur';
+                            return `
+                                <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[12px] p-4 space-y-3">
+                                    <div class="space-y-1">
+                                        <p class="text-[16px] font-bold text-[#308242]">Kelompok ${escapeHtml(team.id)}</p>
+                                        <p class="text-[11.5px] font-medium text-[#5F7693]">Project Owner</p>
+                                        <p class="text-[13.5px] font-medium text-[#486284] leading-snug">${escapeHtml(poName)}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        data-action="asprak-open-team"
+                                        data-team-id="${team.id}"
+                                        class="w-full min-h-[42px] bg-white active:bg-[#D5EEDC] border border-[#308242] text-[#308242] font-semibold text-[13.5px] rounded-[8px] transition cursor-pointer"
+                                    >
+                                        Detail Kelompok ${escapeHtml(team.id)}
+                                    </button>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `}
             </div>
         `;
-    }
 
-    if (!detailComplaint) {
-        return `
-            <div class="w-full max-w-[520px] mx-auto relative z-10 border border-[#83B9EF] bg-white p-6 text-center space-y-4">
-                <p class="text-[14px] font-semibold text-[#486284]">Data tiket pengaduan tidak ditemukan atau Anda tidak memiliki akses.</p>
-                <button
-                    type="button"
-                    data-action="asprak-back-dashboard"
-                    class="bg-[#0773DF] hover:bg-[#0561BF] text-white font-semibold text-[12.5px] px-4 py-2 rounded-[5px] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                    ${uiIcons.arrowLeft('w-3.5 h-3.5 text-white')}
-                    <span>Kembali</span>
-                </button>
-            </div>
-        `;
-    }
-
-    const c = detailComplaint;
-    const parsed = parseComplaintText(c.description);
-    const filename = c.evidence_file_path ? String(c.evidence_file_path).split('/').pop() : `bukti_pengaduan_${c.id}`;
-    const isDownloading = state.complaint?.downloadingId === c.id;
-    const isReviewing = reviewingId === c.id;
-
-    return `
-        <div class="w-full max-w-[530px] mx-auto relative z-10">
-            <!-- Title Box matching UI_ASISTEN_PRAKTIKUM.png Panel 4 -->
-            <div class="border border-[#83B9EF] bg-white px-5 py-2.5 sm:py-3 text-center mb-4 sm:mb-5">
-                <h1 class="text-[26px] sm:text-[32px] font-bold text-[#486284] leading-tight">Detail Pengaduan</h1>
-            </div>
-
-            <!-- Main Card -->
-            <div class="border border-[#83B9EF] bg-white p-5 sm:p-6 space-y-3">
-                <!-- 1. Terlapor Name -->
-                <div class="border border-[#83B9EF] rounded-[5px] bg-[#C0DDF9] min-h-[40px] px-3 py-2 flex items-center gap-2.5 text-[12px] sm:text-[12.5px] font-medium text-[#181C1F]">
-                    ${uiIcons.userPlus('w-4 h-4 text-[#0773DF] shrink-0')}
-                    <span class="truncate">${escapeHtml(c.reported?.name || c.reported?.email || '-')}</span>
-                </div>
-
-                <!-- 2. Terlapor NIM -->
-                <div class="border border-[#83B9EF] rounded-[5px] bg-[#C0DDF9] min-h-[40px] px-3 py-2 flex items-center gap-2.5 text-[12px] sm:text-[12.5px] font-medium text-[#181C1F]">
-                    ${uiIcons.idCard('w-4 h-4 text-[#0773DF] shrink-0')}
-                    <span class="font-mono truncate">${escapeHtml(c.reported?.nim || '-')}</span>
-                </div>
-
-                <!-- 3. Alasan -->
-                <div class="border border-[#83B9EF] rounded-[5px] bg-[#C0DDF9] min-h-[40px] px-3 py-2 flex items-center gap-2.5 text-[12px] sm:text-[12.5px] font-medium text-[#181C1F]">
-                    ${uiIcons.clipboardQuestion('w-4 h-4 text-[#0773DF] shrink-0')}
-                    <span>${escapeHtml(parsed.reason)}</span>
-                </div>
-
-                <!-- 4. File Bukti Download Pill -->
-                <div class="border border-[#83B9EF] rounded-[5px] bg-[#C0DDF9] min-h-[42px] px-3 py-2 flex flex-wrap items-center gap-2.5">
-                    ${uiIcons.fileDoc('w-4 h-4 text-[#0773DF] shrink-0')}
-                    <button
-                        type="button"
-                        data-action="download-evidence"
-                        data-complaint-id="${c.id}"
-                        data-filename="${escapeHtml(filename)}"
-                        ${isDownloading ? 'disabled' : ''}
-                        class="bg-white hover:bg-[#F5FAFF] disabled:opacity-60 text-[#181C1F] rounded-full px-3 py-1 inline-flex items-center gap-1.5 text-[11.5px] font-medium shadow-2xs transition cursor-pointer"
-                    >
-                        ${uiIcons.downloadTray('w-3.5 h-3.5 text-[#0773DF] shrink-0')}
-                        <span class="truncate max-w-[210px] sm:max-w-[290px]">${isDownloading ? 'Mengunduh...' : escapeHtml(filename)}</span>
-                    </button>
-                </div>
-
-                <!-- 5. Deskripsi lanjut -->
-                <div class="border border-[#83B9EF] rounded-[5px] bg-white overflow-hidden">
-                    <div class="bg-[#C0DDF9] border-b border-[#83B9EF] px-3 py-2 flex items-center gap-2.5 text-[12px] font-bold text-[#181C1F]">
-                        ${uiIcons.pencil('w-4 h-4 text-[#0773DF] shrink-0')}
-                        <span>Deskripsi lanjut</span>
-                    </div>
-                    <div class="p-3.5 min-h-[145px] text-[12px] sm:text-[12.5px] text-[#30373E] leading-relaxed whitespace-pre-line">
-                        ${escapeHtml(parsed.details)}
-                    </div>
-                </div>
-
-                <div class="text-[11px] text-[#5F7693] flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <span>Pelapor: ${escapeHtml(c.reporter?.name || '-')}</span>
-                    <span>Dikirim: ${escapeHtml(formatDateIndo(c.created_at))}</span>
-                </div>
-
-                <!-- 6. Footer Actions -->
-                <div class="pt-2 flex flex-wrap items-center justify-between gap-2.5">
-                    ${c.is_reviewed ? `
-                        <span class="inline-flex items-center gap-1.5 bg-[#DDF3E4] text-[#308242] text-[12px] font-semibold px-3.5 py-2 rounded-[5px]">
-                            ${uiIcons.check('w-3.5 h-3.5 text-[#308242]')}
-                            <span>Sudah Ditinjau</span>
-                        </span>
-                    ` : `
-                        <button
-                            type="button"
-                            data-action="asprak-review-complaint"
-                            data-complaint-id="${c.id}"
-                            ${isReviewing ? 'disabled' : ''}
-                            class="bg-[#308242] hover:bg-[#256834] disabled:opacity-60 text-white font-semibold text-[12px] min-h-[40px] sm:min-h-[34px] px-4 rounded-[5px] inline-flex items-center gap-1.5 transition cursor-pointer"
-                        >
-                            ${uiIcons.check('w-3.5 h-3.5 text-white')}
-                            <span>${isReviewing ? 'Menyimpan...' : 'Tandai Sudah Ditinjau'}</span>
-                        </button>
-                    `}
-
-                    <button
-                        type="button"
-                        data-action="asprak-back-dashboard"
-                        class="bg-[#0773DF] hover:bg-[#0561BF] text-white font-semibold text-[12px] min-h-[40px] sm:min-h-[34px] px-4 rounded-[5px] inline-flex items-center gap-1.5 transition cursor-pointer ml-auto"
-                    >
-                        ${uiIcons.arrowLeft('w-3.5 h-3.5 text-white')}
-                        <span>Kembali</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-function renderAsprakInputProject(state) {
-    const { teams, projectForm, projectSubmitting } = state.asprak;
-
-    return `
-        <div class="w-full max-w-[600px] mx-auto relative z-10">
-            <!-- Title Box matching UI_ASISTEN_PRAKTIKUM.png Panel 5 -->
-            <div class="border border-[#83B9EF] bg-white px-5 py-2.5 sm:py-3 text-center mb-5 sm:mb-6">
-                <h1 class="text-[26px] sm:text-[32px] font-bold text-[#486284] leading-tight">Input Proyek</h1>
-            </div>
-
-            <!-- Main Card -->
-            <div class="border border-[#83B9EF] bg-white p-5 sm:p-7 space-y-4">
-                <p class="text-[11.5px] sm:text-[12px] text-[#5F7693] leading-snug">
-                    *Silakan ketik manual detail proyek yang dibawa oleh Mitra / Project Owner untuk kelas PAD.
-                </p>
-
-                <!-- Team Selector -->
-                <div class="space-y-1.5">
-                    <label for="asprak-project-team" class="block text-[12.5px] font-bold text-[#486284]">
-                        Kelompok Bimbingan
-                    </label>
-                    <select
-                        id="asprak-project-team"
-                        data-action="asprak-select-project-team"
-                        ${teams.length === 0 ? 'disabled' : ''}
-                        class="w-full min-h-[40px] border border-[#83B9EF] focus:border-[#0773DF] rounded-[4px] px-3 text-[12.5px] text-[#181C1F] bg-white focus:outline-none"
-                    >
-                        ${teams.length === 0 ? `
-                            <option value="">Belum ada kelompok bimbingan</option>
-                        ` : teams.map((t) => `
-                            <option value="${t.id}" ${Number(projectForm.team_id) === Number(t.id) ? 'selected' : ''}>
-                                Kelompok ${escapeHtml(t.id)}${t.project?.project_name ? ` — ${escapeHtml(t.project.project_name)}` : ''}
-                            </option>
-                        `).join('')}
-                    </select>
-                </div>
-
-                <!-- 1. Nama Proyek -->
-                <div class="space-y-1.5">
-                    <label for="asprak-project-name" class="block text-[12.5px] font-bold text-[#0773DF]">
-                        1. Nama Proyek
-                    </label>
-                    <input
-                        id="asprak-project-name"
-                        type="text"
-                        data-input="asprak-project-name"
-                        value="${escapeHtml(projectForm.project_name)}"
-                        placeholder="Type nama proyek (misal: E-Commerce Smart Village)"
-                        class="w-full min-h-[40px] border border-[#83B9EF] focus:border-[#0773DF] focus:ring-1 focus:ring-[#83B9EF] rounded-[4px] px-3 text-[12.5px] text-[#181C1F] placeholder:text-[#8FA2B7] bg-white focus:outline-none"
-                    />
-                </div>
-
-                <!-- 2. Project Owner (PO) -->
-                <div class="space-y-1.5">
-                    <label for="asprak-project-owner" class="block text-[12.5px] font-bold text-[#0773DF]">
-                        2. Project Owner (PO)
-                    </label>
-                    <input
-                        id="asprak-project-owner"
-                        type="text"
-                        data-input="asprak-project-owner"
-                        value="${escapeHtml(projectForm.project_owner_name)}"
-                        placeholder="Type nama PO (misal: Ir. Hendra S.T., M.Eng.)"
-                        class="w-full min-h-[40px] border border-[#83B9EF] focus:border-[#0773DF] focus:ring-1 focus:ring-[#83B9EF] rounded-[4px] px-3 text-[12.5px] text-[#181C1F] placeholder:text-[#8FA2B7] bg-white focus:outline-none"
-                    />
-                </div>
-
-                <!-- 3. Nama Mitra Proyek -->
-                <div class="space-y-1.5">
-                    <label for="asprak-project-associate" class="block text-[12.5px] font-bold text-[#0773DF]">
-                        3. Nama Mitra Proyek
-                    </label>
-                    <input
-                        id="asprak-project-associate"
-                        type="text"
-                        data-input="asprak-project-associate"
-                        value="${escapeHtml(projectForm.project_associate)}"
-                        placeholder="Type nama mitra/perusahaan (misal: PT. Digital Solusindo)"
-                        class="w-full min-h-[40px] border border-[#83B9EF] focus:border-[#0773DF] focus:ring-1 focus:ring-[#83B9EF] rounded-[4px] px-3 text-[12.5px] text-[#181C1F] placeholder:text-[#8FA2B7] bg-white focus:outline-none"
-                    />
-                </div>
-
-                <!-- Actions -->
-                <div class="pt-2 flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        data-action="asprak-save-project"
-                        ${projectSubmitting || teams.length === 0 ? 'disabled' : ''}
-                        class="bg-[#0773DF] hover:bg-[#0561BF] disabled:opacity-55 text-white font-semibold text-[12.5px] min-h-[42px] sm:min-h-[38px] px-6 rounded-[5px] transition shadow-xs cursor-pointer"
-                    >
-                        ${projectSubmitting ? 'Menyimpan...' : 'Simpan Detail Proyek'}
-                    </button>
-
-                    <button
-                        type="button"
-                        data-action="asprak-back-dashboard"
-                        class="border border-[#83B9EF] hover:border-[#0773DF] text-[#486284] font-semibold text-[12.5px] min-h-[42px] sm:min-h-[38px] px-4 rounded-[5px] inline-flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                        ${uiIcons.arrowLeft('w-3.5 h-3.5 text-[#486284]')}
-                        <span>Kembali</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    `;
+    return `${desktopView}${mobileView}`;
 }
 
 export function renderAsprakView(state) {
     if (state.activeTab === 'asprak-complaint') {
-        return renderAsprakComplaintDetail(state);
+        return renderGreenComplaintDetail(
+            state.asprak.detailComplaint,
+            state.asprak.detailComplaintLoading,
+            {
+                backAction: 'asprak-back-dashboard',
+                reviewAction: 'asprak-review-complaint',
+                reviewingId: state.asprak.reviewingId,
+            }
+        );
     }
+
     if (state.activeTab === 'asprak-project') {
-        return renderAsprakInputProject(state);
+        return renderGreenTeamResults({
+            scope: 'asprak',
+            canAssignAsprak: false,
+            loading: state.asprak.loading,
+            loaded: state.asprak.loaded,
+            teams: state.asprak.teams,
+            teamPage: state.asprak.teamPage,
+            selectedTeamId: state.asprak.selectedTeamId,
+            mobileSubpage: state.asprak.mobileSubpage,
+            projectForm: state.asprak.projectForm,
+            projectSubmitting: state.asprak.projectSubmitting,
+            complaints: state.asprak.complaints,
+        });
     }
+
     return renderAsprakDashboard(state);
 }

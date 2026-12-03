@@ -52,6 +52,7 @@ export const state = {
         data: null,
         roleCardFlipped: false,
         teamCardFlipped: false,
+        mobileDetailOpen: false,
     },
 
     complaint: {
@@ -82,7 +83,9 @@ export const state = {
         error: '',
         teams: [],
         complaints: [],
+        teamPage: 1,
         selectedTeamId: null,
+        mobileSubpage: null, // null | 'team-detail' | 'project-edit'
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,
@@ -102,6 +105,8 @@ export const state = {
         lecturers: [],
         deletingId: null,
         submitting: false,
+        mobileSubpage: null, // null | 'add' | 'revoke'
+        revokeTarget: null, // { id, name, nip }
         form: {
             name: '',
             email: '',
@@ -128,11 +133,15 @@ export const state = {
         openRoleDropdown: null,
         noteDraft: '',
         saving: false,
+        pendingOverrideConfirm: false,
         complaints: [],
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,
         teams: [],
+        teamPage: 1,
+        selectedTeamId: null,
+        teamSubpage: null, // null | 'detail' | 'project-edit'
         projectSubmitting: false,
         projectForm: {
             team_id: null,
@@ -155,7 +164,26 @@ export const state = {
         userRoleFilter: '',
         userPage: 1,
         evaluationsAll: [],
+        previewExpanded: false,
+        expandedRoleCodes: new Set(),
+        mobileSubpage: null, // null | 'preview' | 'calendar' | 'confirm-autogroup' | 'confirm-bypass' | 'confirm-delete-team' | 'team-detail' | 'assign-asprak' | 'project-edit'
+        students: [],
+        studentsMeta: { current_page: 1, last_page: 1, per_page: 9, total: 0 },
+        studentSearch: '',
+        studentPage: 1,
+        selectedStudentId: null,
+        studentDetailLoading: false,
+        studentDetail: null,
+        overrideEnabled: false,
+        overrideRole1Id: null,
+        overrideRole2Id: null,
+        openRoleDropdown: null,
+        noteDraft: '',
+        studentSaving: false,
         teams: [],
+        teamPage: 1,
+        selectedTeamId: null,
+        deleteTeamTarget: null,
         assistants: [],
         complaints: [],
         detailComplaintLoading: false,
@@ -167,6 +195,7 @@ export const state = {
             role: 'practitioner',
         },
         importingCsv: false,
+        projectSubmitting: false,
         projectForm: {
             team_id: null,
             project_name: '',
@@ -186,6 +215,28 @@ export const state = {
             saving: false,
         },
         calendarModal: null,
+        archival: {
+            open: false,
+            loading: false,
+            year: '',
+            search: '',
+            list: [],
+            selectedIds: new Set(),
+            saving: false,
+            showArchived: false,
+        },
+        skillsModal: {
+            open: false,
+            roleId: null,
+            newSkillName: '',
+            saving: false,
+        },
+        termsModal: {
+            open: false,
+            terms: '',
+            academicYear: '',
+            saving: false,
+        },
     },
 
     modal: null,
@@ -242,6 +293,7 @@ export function resetSessionState() {
     state.myTeam.data = null;
     state.myTeam.roleCardFlipped = false;
     state.myTeam.teamCardFlipped = false;
+    state.myTeam.mobileDetailOpen = false;
     state.complaint.loaded = false;
     state.complaint.teammates = [];
     state.complaint.teammatesError = '';
@@ -263,7 +315,9 @@ export function resetSessionState() {
         error: '',
         teams: [],
         complaints: [],
+        teamPage: 1,
         selectedTeamId: null,
+        mobileSubpage: null,
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,
@@ -282,6 +336,8 @@ export function resetSessionState() {
         lecturers: [],
         deletingId: null,
         submitting: false,
+        mobileSubpage: null,
+        revokeTarget: null,
         form: {
             name: '',
             email: '',
@@ -307,11 +363,15 @@ export function resetSessionState() {
         openRoleDropdown: null,
         noteDraft: '',
         saving: false,
+        pendingOverrideConfirm: false,
         complaints: [],
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,
         teams: [],
+        teamPage: 1,
+        selectedTeamId: null,
+        teamSubpage: null,
         projectSubmitting: false,
         projectForm: {
             team_id: null,
@@ -333,7 +393,26 @@ export function resetSessionState() {
         userRoleFilter: '',
         userPage: 1,
         evaluationsAll: [],
+        previewExpanded: false,
+        expandedRoleCodes: new Set(),
+        mobileSubpage: null,
+        students: [],
+        studentsMeta: { current_page: 1, last_page: 1, per_page: 9, total: 0 },
+        studentSearch: '',
+        studentPage: 1,
+        selectedStudentId: null,
+        studentDetailLoading: false,
+        studentDetail: null,
+        overrideEnabled: false,
+        overrideRole1Id: null,
+        overrideRole2Id: null,
+        openRoleDropdown: null,
+        noteDraft: '',
+        studentSaving: false,
         teams: [],
+        teamPage: 1,
+        selectedTeamId: null,
+        deleteTeamTarget: null,
         assistants: [],
         complaints: [],
         detailComplaintLoading: false,
@@ -345,6 +424,7 @@ export function resetSessionState() {
             role: 'practitioner',
         },
         importingCsv: false,
+        projectSubmitting: false,
         projectForm: {
             team_id: null,
             project_name: '',
@@ -364,5 +444,27 @@ export function resetSessionState() {
             saving: false,
         },
         calendarModal: null,
+        archival: {
+            open: false,
+            loading: false,
+            year: '',
+            search: '',
+            list: [],
+            selectedIds: new Set(),
+            saving: false,
+            showArchived: false,
+        },
+        skillsModal: {
+            open: false,
+            roleId: null,
+            newSkillName: '',
+            saving: false,
+        },
+        termsModal: {
+            open: false,
+            terms: '',
+            academicYear: '',
+            saving: false,
+        },
     };
 }

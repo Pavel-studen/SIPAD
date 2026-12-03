@@ -228,6 +228,12 @@ class EvaluationController extends Controller
                     ] : null,
                     'is_overridden' => (bool) ($student->evaluation?->is_overridden ?? false),
                     'is_locked' => (bool) ($student->evaluation?->is_locked ?? false),
+                    'is_verified' => (bool) (
+                        ($student->evaluation?->is_locked ?? false)
+                        || ($student->evaluation?->is_overridden ?? false)
+                        || ($student->evaluation?->updated_by !== null)
+                        || ! empty($student->evaluation?->evaluation_note)
+                    ),
                     'evaluation_note' => $student->evaluation?->evaluation_note,
                     'updated_by' => $student->evaluation?->updater ? [
                         'id' => $student->evaluation->updater->id,
@@ -239,6 +245,55 @@ class EvaluationController extends Controller
                 'checked_skill_ids' => $checkedSkillIds,
                 'has_complaints' => (bool) $student->has_complaints,
                 'complaints' => $complaints,
+            ],
+        ]);
+    }
+
+    /**
+     * Verify student profile evaluation (Dosen, Praktisi).
+     * Marks evaluation as verified via updated_by without locking final roles globally.
+     */
+    public function verify(Request $request, int $userId): JsonResponse
+    {
+        $student = User::with('studentProfile')->find($userId);
+        if (! $student) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data mahasiswa tidak ditemukan.',
+            ], 404);
+        }
+
+        $request->validate([
+            'note' => ['nullable', 'string', 'max:255'],
+            'evaluation_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $evaluation = StudentRoleEvaluation::firstOrNew(['user_id' => $student->id]);
+        if (! $evaluation->final_role_id) {
+            $evaluation->final_role_id = $evaluation->recommended_role_id ?? $student->studentProfile?->role_1_id;
+        }
+        if ($request->has('note') || $request->has('evaluation_note')) {
+            $evaluation->evaluation_note = $request->input('note') ?? $request->input('evaluation_note');
+        }
+        $evaluation->updated_by = $request->user()->id;
+        $evaluation->save();
+
+        $evaluation->load(['finalRole', 'updater']);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Profil mahasiswa berhasil diverifikasi.',
+            'data' => [
+                'user_id' => $student->id,
+                'is_verified' => true,
+                'is_locked' => (bool) $evaluation->is_locked,
+                'final_role_id' => $evaluation->final_role_id,
+                'evaluation_note' => $evaluation->evaluation_note,
+                'updated_by' => [
+                    'id' => $request->user()->id,
+                    'name' => $request->user()->name,
+                ],
+                'updated_at' => $evaluation->updated_at?->toISOString(),
             ],
         ]);
     }
@@ -503,6 +558,12 @@ class EvaluationController extends Controller
             ] : null,
             'is_overridden' => (bool) ($evaluation?->is_overridden ?? false),
             'is_locked' => (bool) ($evaluation?->is_locked ?? false),
+            'is_verified' => (bool) (
+                ($evaluation?->is_locked ?? false)
+                || ($evaluation?->is_overridden ?? false)
+                || ($evaluation?->updated_by !== null)
+                || ! empty($evaluation?->evaluation_note)
+            ),
             'has_complaints' => (bool) ($student->has_complaints ?? false),
             'evaluation_note' => $evaluation?->evaluation_note,
             'updated_by' => $evaluation?->updater ? [

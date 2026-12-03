@@ -122,6 +122,9 @@ $registerRoutes = function () {
             // 3. Simpan atau perbarui catatan evaluasi portofolio / rekomendasi role
             Route::patch('/{userId}/note', [EvaluationController::class, 'updateNote'])->name('note.update');
 
+            // 3b. Verifikasi profil mahasiswa oleh Dosen / Praktisi Industri
+            Route::post('/{userId}/verify', [EvaluationController::class, 'verify'])->name('verify');
+
             // 4. Override final_role_id secara manual oleh Dosen / Praktisi Industri
             Route::patch('/{userId}/override', [EvaluationController::class, 'override'])->name('override');
 
@@ -170,6 +173,16 @@ $registerRoutes = function () {
         Route::match(['post', 'put', 'patch'], '/{teamId}/project', [TeamController::class, 'storeOrUpdateProject'])
             ->middleware('role:lecturer,practitioner,assistant,admin')
             ->name('project.store');
+
+        // 7. Menghapus tim khusus GEMASTIK/LIDM atau tim reguler yang belum dikunci (Dosen, Master Admin)
+        Route::delete('/{teamId}', [TeamController::class, 'destroy'])
+            ->whereNumber('teamId')
+            ->middleware('role:lecturer,admin')
+            ->name('destroy');
+        Route::delete('/exclusive/{teamId}', [TeamController::class, 'destroy'])
+            ->whereNumber('teamId')
+            ->middleware('role:lecturer,admin')
+            ->name('exclusive.destroy');
     });
 
     // Alias daftar asisten praktikum aktif (Dosen, Master Admin)

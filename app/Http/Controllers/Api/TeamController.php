@@ -552,11 +552,23 @@ class TeamController extends Controller
             // Create Project metadata if project/team name provided
             $projectName = $request->input('team_name') ?? $request->input('project_name') ?? $request->input('name');
             if ($projectName && $firstUserId) {
+                $existingOwnerIds = Project::pluck('project_owner')->toArray();
+                $memberUserIds = collect($team->members()->pluck('user_id'))->push($firstUserId)->unique();
+                $ownerId = $memberUserIds->first(fn ($id) => ! in_array($id, $existingOwnerIds, true));
+
+                if (! $ownerId && $request->user() && ! in_array($request->user()->id, $existingOwnerIds, true)) {
+                    $ownerId = $request->user()->id;
+                }
+                if (! $ownerId) {
+                    $freeUser = User::whereNotIn('id', $existingOwnerIds)->first();
+                    $ownerId = $freeUser?->id ?? $firstUserId;
+                }
+
                 Project::updateOrCreate(
                     ['project_team' => $team->id],
                     [
                         'project_name' => (string) $projectName,
-                        'project_owner' => $firstUserId,
+                        'project_owner' => $ownerId,
                         'project_associate' => (string) $request->input('project_associate', 'Jalur GEMASTIK / LIDM Software'),
                         'project_description' => (string) $request->input('project_description', 'Tim Jalur Eksklusif GEMASTIK / LIDM'),
                     ]
@@ -580,6 +592,44 @@ class TeamController extends Controller
                 'members' => UserResource::collection($team->members->map->user->filter()),
             ],
         ], 201);
+    }
+
+    /**
+     * Delete a team (exclusive GEMASTIK/LIDM or unlocked team) and release its members.
+     */
+    public function destroy(Request $request, int $teamId): JsonResponse
+    {
+        $team = Team::with(['members', 'project'])->find($teamId);
+        if (! $team) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kelompok tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($team->team_type === 'internal' && $team->is_locked) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tim reguler yang sudah dikunci tidak dapat dihapus.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($team) {
+            StudentProfile::where('team_id', $team->id)->update([
+                'team_id' => null,
+                'is_bypass' => false,
+            ]);
+            Project::where('project_team', $team->id)->delete();
+            $team->delete();
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Tim berhasil dihapus dan anggota dikembalikan ke daftar reguler.',
+            'data' => [
+                'deleted_team_id' => $teamId,
+            ],
+        ]);
     }
 
     /**

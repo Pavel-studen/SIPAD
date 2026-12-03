@@ -42,7 +42,7 @@
 .card-inner {
     position: relative;
     width: 100%;
-    aspect-ratio: 225 / 335;
+    aspect-ratio: 274 / 404;
     transform-style: preserve-3d;
     transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -123,3 +123,49 @@
 .sipad-scroll::-webkit-scrollbar-thumb:hover {
     background: #0773df;
 }
+
+.sipad-scroll-green::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.sipad-scroll-green::-webkit-scrollbar-track {
+    background: #f0faf2;
+    border-radius: 9999px;
+}
+
+.sipad-scroll-green::-webkit-scrollbar-thumb {
+    background: #8dd99d;
+    border-radius: 9999px;
+}
+
+.sipad-scroll-green::-webkit-scrollbar-thumb:hover {
+    background: #308242;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+/* Typography guide scale (Montserrat) */
+.sipad-h1 { font-weight: 600; font-size: 48px; line-height: 58px; letter-spacing: 0; }
+.sipad-h2 { font-weight: 600; font-size: 40px; line-height: 48px; letter-spacing: 0; }
+.sipad-h3 { font-weight: 600; font-size: 32px; line-height: 38px; letter-spacing: 0; }
+.sipad-h4 { font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: 0; }
+.sipad-h5 { font-weight: 600; font-size: 24px; line-height: 28px; letter-spacing: 0; }
+.sipad-s1 { font-weight: 600; font-size: 18px; line-height: 28px; letter-spacing: 0; }
+.sipad-s2 { font-weight: 600; font-size: 16px; line-height: 24px; letter-spacing: 0; }
+.sipad-b1 { font-weight: 400; font-size: 16px; line-height: 24px; letter-spacing: 0; }
+.sipad-b2 { font-weight: 500; font-size: 16px; line-height: 24px; letter-spacing: 0; }
+.sipad-b3 { font-weight: 400; font-size: 14px; line-height: 20px; letter-spacing: 0; }
+.sipad-b4 { font-weight: 500; font-size: 14px; line-height: 20px; letter-spacing: 0; }
+.sipad-c1 { font-weight: 400; font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.sipad-c2 { font-weight: 500; font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.sipad-c3 { font-weight: 500; font-size: 10px; line-height: 14px; letter-spacing: 0; }
+.sipad-btn-md { font-weight: 600; font-size: 14px; line-height: 16px; letter-spacing: 0; }
+.sipad-btn-sm { font-weight: 600; font-size: 12px; line-height: 16px; letter-spacing: 0; }
