@@ -3068,15 +3068,20 @@ async function executeExportStudentsCsv(searchQuery = '') {
         const res = await fetchEvaluations({ per_page: 'all', search: searchQuery || undefined });
         const list = Array.isArray(res?.data) ? res.data : [];
         const headers = ['NIM', 'Nama Mahasiswa', 'Email', 'Role Utama', 'Role Sekunder', 'Score', 'Status'];
-        const rows = list.map((r) => [
-            r.nim || '-',
-            r.name || '-',
-            r.email || '-',
-            r.final_role ? roleFullTitle(r.final_role.code, r.final_role.name) : '-',
-            r.role_2 ? roleFullTitle(r.role_2.code, r.role_2.name) : '-',
-            `${Math.round(Number(r.recommended_score ?? r.score_role_1 ?? 0))}/100`,
-            r.is_verified || r.is_locked ? 'Verified' : 'Pending',
-        ]);
+        const rows = list.map((r) => {
+            const baseStatus = r.is_overridden
+                ? 'Overriden'
+                : (r.is_verified || r.is_locked ? 'Verified' : 'Pending');
+            return [
+                r.nim || '-',
+                r.name || '-',
+                r.email || '-',
+                r.final_role ? roleFullTitle(r.final_role.code, r.final_role.name) : '-',
+                r.role_2 ? roleFullTitle(r.role_2.code, r.role_2.name) : '-',
+                `${Math.round(Number(r.recommended_score ?? r.score_role_1 ?? 0))}/100`,
+                r.is_locked ? `${baseStatus} (Locked)` : baseStatus,
+            ];
+        });
         downloadCsvFile('daftar_mahasiswa_skillset_sipad.csv', headers, rows);
     } catch (error) {
         state.modal = {

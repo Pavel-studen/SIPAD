@@ -41,4 +41,17 @@ class AppSetting extends Model
             ['value' => $value]
         );
     }
+
+    /**
+     * Determine whether selecting a second role is mandatory by system settings.
+     */
+    public static function isRole2Required(): bool
+    {
+        $settings = static::whereIn('key', ['is_role_2_required', 'is_role_2_mandatory'])
+            ->pluck('value', 'key');
+
+        $rawRole2 = $settings['is_role_2_required'] ?? $settings['is_role_2_mandatory'] ?? 'false';
+
+        return in_array(strtolower((string) $rawRole2), ['true', '1', 'wajib', 'yes'], true);
+    }
 }

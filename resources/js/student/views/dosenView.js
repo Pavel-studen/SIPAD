@@ -652,8 +652,39 @@ function renderDesktopControl(state, ctx) {
     `;
 }
 
+const USER_STATUS_BADGE_CLASSES = {
+    verified: 'bg-[#E6F5EA] text-[#308242]',
+    locked: 'bg-[#E6F5EA] text-[#308242]',
+    form_filled: 'bg-sky-50 border border-sky-200 text-sky-700',
+    not_submitted: 'bg-rose-50 border border-rose-200 text-rose-700',
+};
+
+function resolveUserManagementStatus(user, isRole2Req) {
+    if (user.user_role !== 'student') {
+        return { key: 'verified', label: 'Verified' };
+    }
+
+    if (user.is_locked) {
+        return { key: 'locked', label: 'Locked' };
+    }
+
+    const hasRole1 = Boolean(user.student_profile?.role_1_id);
+    const hasRole2 = Boolean(user.student_profile?.role_2_id);
+    const isBypass = Boolean(user.is_bypass || user.student_profile?.is_bypass);
+    const isFormFilled = user.student_profile
+        ? (hasRole1 && (isBypass || !isRole2Req || hasRole2))
+        : Boolean(user.has_profile);
+
+    if (isFormFilled) {
+        return { key: 'form_filled', label: 'Form Filled' };
+    }
+
+    return { key: 'not_submitted', label: 'Not Submitted' };
+}
+
 function renderUserTab(state) {
     const d = state.dosen;
+    const isRole2Req = Boolean(d.settings?.is_role_2_required);
     const users = Array.isArray(d.users) ? d.users : [];
     const meta = d.usersMeta || { current_page: 1, last_page: 1, per_page: 6, total: 0 };
     const total = Number(meta.total || users.length);
@@ -680,16 +711,9 @@ function renderUserTab(state) {
                 ? `${u.name || '-'} (${u.student_profile.nim})`
                 : (u.name || u.nip || '-');
 
-            let statusBadge = '<span class="bg-[#E6F5EA] text-[#308242] font-bold text-[10.5px] px-2.5 py-0.5 rounded-[4px]">Verified</span>';
-            if (u.user_role === 'student') {
-                if (u.is_locked) {
-                    statusBadge = '<span class="bg-[#E6F5EA] text-[#308242] font-bold text-[10.5px] px-2.5 py-0.5 rounded-[4px]">Verified</span>';
-                } else if (u.has_profile) {
-                    statusBadge = '<span class="bg-sky-50 border border-sky-200 text-sky-700 font-bold text-[10.5px] px-2.5 py-0.5 rounded-[4px]">Form Filled</span>';
-                } else {
-                    statusBadge = '<span class="bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[10.5px] px-2.5 py-0.5 rounded-[4px]">Not Submitted</span>';
-                }
-            }
+            const userStatus = resolveUserManagementStatus(u, isRole2Req);
+            const badgeTone = USER_STATUS_BADGE_CLASSES[userStatus.key] || USER_STATUS_BADGE_CLASSES.not_submitted;
+            const statusBadge = `<span class="${badgeTone} font-bold text-[10.5px] px-2.5 py-0.5 rounded-[4px]">${userStatus.label}</span>`;
 
             return `
                 <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-[#F8FCFA]'} border-b border-[#E2F3E7] last:border-b-0">
@@ -719,10 +743,7 @@ function renderUserTab(state) {
 
     const mobileUserCards = users.length > 0
         ? users.map((u) => {
-            let statusText = 'Verified';
-            if (u.user_role === 'student') {
-                statusText = u.is_locked ? 'Verified' : (u.has_profile ? 'Form Filled' : 'Not Submitted');
-            }
+            const statusText = resolveUserManagementStatus(u, isRole2Req).label;
             return `
                 <div class="bg-[#EAF6EC] rounded-[10px] p-4 space-y-2.5">
                     <div>

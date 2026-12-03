@@ -22,7 +22,7 @@
         };
     </script>
 
-    <div id="sipad-app" class="min-h-dvh flex flex-col bg-white text-[#181C1F] relative overflow-x-hidden">
+    <div id="sipad-app" class="min-h-dvh flex flex-col bg-white text-[#181C1F] relative overflow-x-clip">
         <div class="min-h-dvh flex items-center justify-center">
             <div class="flex flex-col items-center gap-3 text-[#486284]">
                 <div class="w-9 h-9 rounded-full border-4 border-[#C0DDF9] border-t-[#0773DF] animate-spin"></div>
