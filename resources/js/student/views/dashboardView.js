@@ -1,4 +1,5 @@
-import { escapeHtml, roleTableLabel } from '../utils.js';
+import { flower8Petal, roleIcon } from '../icons.js';
+import { escapeHtml, normalizeRoleCode, roleTableLabel } from '../utils.js';
 
 export function renderDashboardView(state) {
     const { loading, loaded, error, data } = state.myTeam;
@@ -26,36 +27,134 @@ export function renderDashboardView(state) {
     const hasTeam = Boolean(data?.has_team);
     const members = Array.isArray(data?.team?.members) ? data.team.members : [];
     const studentName = state.user?.name || 'Mahasiswa';
+    const teamId = data?.team?.id;
 
-    // Branch B: Belum punya Tim PAD (UI_DASHBOARD_MAHASISWA.png Panel 2)
+    // Mobile role cards matching UI_MOBILE/UI_MAHASISWA/Dashboard Mahasiswa.png
+    const mobileRoleSections = [
+        { code: 'UIUX', label: 'UI/UX' },
+        { code: 'BE', label: 'Backend' },
+        { code: 'FE', label: 'Frontend' },
+        { code: 'PM', label: 'Project Manager' },
+    ];
+
+    const mobileView = `
+        <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
+            <!-- Greeting Header + Blue Flower -->
+            <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                    <h1 class="text-[23px] font-bold text-[#486284] leading-tight break-words">
+                        Hai! ${escapeHtml(studentName)},
+                    </h1>
+                    <p class="text-[14px] font-medium text-[#5F7693]">Hari ini mau ngapain?</p>
+                </div>
+                <div class="shrink-0 pt-0.5">
+                    ${flower8Petal('w-12 h-12')}
+                </div>
+            </div>
+
+            <!-- Team Banner Card -->
+            <div class="bg-[#EBF3FE] rounded-[14px] px-5 py-5 text-center space-y-1.5">
+                <h2 class="text-[20px] font-bold text-[#0773DF] leading-tight">
+                    ${hasTeam ? `Kelompok ${escapeHtml(teamId)}` : 'Belum Ada Kelompok'}
+                </h2>
+                <p class="text-[13.5px] font-medium text-[#486284] leading-snug">
+                    ${hasTeam
+                        ? 'Selamat! Teman Kelompok PAD kamu udah ada nih!'
+                        : 'Tim PAD kamu belum ada nih, Tunggu ya! :)'
+                    }
+                </p>
+            </div>
+
+            <!-- Role Member Cards -->
+            <div class="space-y-3">
+                ${mobileRoleSections.map((sec) => {
+                    const matched = hasTeam
+                        ? members.filter((m) => normalizeRoleCode(m.final_role?.code || m.final_role?.name) === sec.code)
+                        : [];
+                    return `
+                        <div class="space-y-1.5">
+                            <p class="text-[14.5px] font-bold text-[#486284]">${escapeHtml(sec.label)}</p>
+                            ${matched.length === 0 ? `
+                                <div class="bg-[#EDF5FE] rounded-[12px] px-4 py-3 flex items-center gap-3.5 text-[#5F7693]">
+                                    ${roleIcon(sec.code, 'w-7 h-7 text-[#0773DF]/60 shrink-0')}
+                                    <div class="min-w-0">
+                                        <p class="text-[14px] font-medium text-[#486284]">-</p>
+                                        <p class="text-[12px] text-[#5F7693]">NIM -</p>
+                                    </div>
+                                </div>
+                            ` : matched.map((member) => {
+                                const isSelf = Number(member.user_id) === Number(state.user?.id);
+                                return `
+                                    <div class="bg-[#EDF5FE] rounded-[12px] px-4 py-3 flex items-center gap-3.5">
+                                        ${roleIcon(sec.code, 'w-7 h-7 text-[#0773DF] shrink-0')}
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-[14px] font-medium text-[#181C1F] truncate">
+                                                ${escapeHtml(member.name || member.email || '-')}${isSelf ? ' <span class="text-[11px] font-semibold text-[#0773DF]">(Kamu)</span>' : ''}
+                                            </p>
+                                            <p class="text-[12px] text-[#486284] tabular-nums truncate">
+                                                NIM ${escapeHtml(member.nim || '-')}
+                                            </p>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+
+            <!-- Mobile Primary CTA Buttons -->
+            <div class="space-y-2.5 pt-2">
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="pilih-peran"
+                    class="w-full min-h-[46px] bg-[#0773DF] active:bg-[#0558B0] text-white font-semibold text-[14.5px] rounded-[10px] shadow-xs transition cursor-pointer"
+                >
+                    Pilih Peran
+                </button>
+                ${hasTeam ? `
+                    <button
+                        type="button"
+                        data-action="open-team-detail-direct"
+                        class="w-full min-h-[42px] border border-[#0773DF] bg-white active:bg-[#EDF5FE] text-[#0773DF] font-semibold text-[13.5px] rounded-[10px] transition cursor-pointer"
+                    >
+                        Detail Kelompok ${escapeHtml(teamId)}
+                    </button>
+                ` : ''}
+            </div>
+        </div>
+    `;
+
+    // Branch B Desktop: Belum punya Tim PAD
     if (!hasTeam) {
-        return `
-            <div class="w-full max-w-[660px] mx-auto relative z-10 flex flex-col items-center">
-                <div class="w-full max-w-[560px] border border-[#83B9EF] bg-white px-4 py-2.5 sm:px-6 sm:py-3 text-center mb-6 sm:mb-7">
-                    <h1 class="text-[21px] sm:text-[28px] font-bold text-[#486284] leading-tight">
+        const desktopEmpty = `
+            <div class="hidden sm:flex w-full max-w-[660px] mx-auto relative z-10 flex-col items-center">
+                <div class="w-full max-w-[560px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-7">
+                    <h1 class="text-[28px] font-bold text-[#486284] leading-tight">
                         Hai! Hari ini mau lakuin apa?
                     </h1>
                 </div>
 
                 <div class="w-full max-w-[560px] shadow-2xs">
                     <div class="border border-[#83B9EF] border-b-0 bg-white py-3 px-4 text-center">
-                        <h2 class="text-[13.5px] sm:text-[15px] font-bold text-[#486284]">
+                        <h2 class="text-[15px] font-bold text-[#486284]">
                             Tim PAD kamu belum ada nih, Tunggu ya! :)
                         </h2>
                     </div>
 
                     <div class="border border-[#83B9EF]/60 overflow-hidden">
-                        <div class="bg-[#C0DDF9] grid grid-cols-3 px-3 sm:px-5 py-2.5 text-[12px] sm:text-[13px] font-bold text-[#181C1F] text-center">
+                        <div class="bg-[#C0DDF9] grid grid-cols-3 px-5 py-2.5 text-[13px] font-bold text-[#181C1F] text-center">
                             <span>NIM</span>
                             <span>Nama</span>
                             <span>Role</span>
                         </div>
 
                         ${[0, 1, 2, 3].map((idx) => `
-                            <div class="${idx % 2 === 0 ? 'bg-[#A2CEF9]' : 'bg-[#C0DDF9]'} grid grid-cols-3 px-3 sm:px-5 py-3 items-center text-[13px] text-[#486284] text-center">
+                            <div class="${idx % 2 === 0 ? 'bg-[#A2CEF9]' : 'bg-[#C0DDF9]'} grid grid-cols-3 px-5 py-3 items-center text-[13px] text-[#486284] text-center">
                                 <span>-</span>
                                 <span class="inline-flex items-center justify-center gap-2.5">
-                                    <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#BDBDBD] inline-block shrink-0"></span>
+                                    <span class="w-8 h-8 rounded-full bg-[#BDBDBD] inline-block shrink-0"></span>
                                     <span>-</span>
                                 </span>
                                 <span>-</span>
@@ -65,28 +164,29 @@ export function renderDashboardView(state) {
                 </div>
             </div>
         `;
+        return `${desktopEmpty}${mobileView}`;
     }
 
-    // Branch A: Sudah punya Tim PAD (UI_DASHBOARD_MAHASISWA.png Panels 1 & 3)
-    return `
-        <div class="w-full max-w-[680px] mx-auto relative z-10 flex flex-col items-center">
-            <div class="w-full max-w-[660px] border border-[#83B9EF] bg-white px-4 py-2.5 sm:px-6 sm:py-3 text-center mb-6 sm:mb-7">
-                <h1 class="text-[20px] sm:text-[26px] font-bold text-[#486284] leading-tight">
+    // Branch A Desktop: Sudah punya Tim PAD
+    const desktopPopulated = `
+        <div class="hidden sm:flex w-full max-w-[680px] mx-auto relative z-10 flex-col items-center">
+            <div class="w-full max-w-[660px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-7">
+                <h1 class="text-[26px] font-bold text-[#486284] leading-tight">
                     Hai! ${escapeHtml(studentName)}, Hari ini mau ngapain?
                 </h1>
             </div>
 
             <div class="w-full max-w-[580px] shadow-2xs">
                 <div class="border border-[#83B9EF] border-b-0 bg-white py-3 px-4 text-center">
-                    <h2 class="text-[13.5px] sm:text-[15px] font-bold text-[#486284]">
+                    <h2 class="text-[15px] font-bold text-[#486284]">
                         Selamat! Teman Kelompok PAD kamu udah ada nih!
                     </h2>
                 </div>
 
                 <div class="border border-[#83B9EF]/60 max-h-[295px] overflow-y-auto sipad-scroll bg-[#C0DDF9]">
-                    <div class="bg-[#C0DDF9] sticky top-0 z-10 grid grid-cols-[1.05fr_1.45fr_0.9fr] sm:grid-cols-[145px_1fr_130px] px-3 sm:px-5 py-2.5 text-[12px] sm:text-[13px] font-bold text-[#181C1F] items-center border-b border-[#83B9EF]/40">
-                        <span class="sm:text-center">NIM</span>
-                        <span class="sm:pl-8">Nama</span>
+                    <div class="bg-[#C0DDF9] sticky top-0 z-10 grid grid-cols-[145px_1fr_130px] px-5 py-2.5 text-[13px] font-bold text-[#181C1F] items-center border-b border-[#83B9EF]/40">
+                        <span class="text-center">NIM</span>
+                        <span class="pl-8">Nama</span>
                         <span>Role</span>
                     </div>
 
@@ -99,10 +199,10 @@ export function renderDashboardView(state) {
                         const roleText = roleTableLabel(member.final_role?.code, member.final_role?.name);
                         const isSelf = Number(member.user_id) === Number(state.user?.id);
                         return `
-                            <div class="${idx % 2 === 0 ? 'bg-[#A2CEF9]' : 'bg-[#C0DDF9]'} grid grid-cols-[1.05fr_1.45fr_0.9fr] sm:grid-cols-[145px_1fr_130px] px-3 sm:px-5 py-3 items-center gap-2 text-[11.5px] sm:text-[13px] text-[#181C1F]">
-                                <span class="font-mono text-[10.5px] sm:text-[12px] break-all sm:text-center">${escapeHtml(member.nim || '-')}</span>
-                                <span class="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                                    <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#E1E1E1] shrink-0 overflow-hidden flex items-center justify-center">
+                            <div class="${idx % 2 === 0 ? 'bg-[#A2CEF9]' : 'bg-[#C0DDF9]'} grid grid-cols-[145px_1fr_130px] px-5 py-3 items-center gap-2 text-[13px] text-[#181C1F]">
+                                <span class="font-mono text-[12px] break-all text-center">${escapeHtml(member.nim || '-')}</span>
+                                <span class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-full bg-[#E1E1E1] shrink-0 overflow-hidden flex items-center justify-center">
                                         ${avatarUrl
                                             ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(member.name || 'Avatar')}" class="w-full h-full object-cover" />`
                                             : ''
@@ -120,4 +220,6 @@ export function renderDashboardView(state) {
             </div>
         </div>
     `;
+
+    return `${desktopPopulated}${mobileView}`;
 }

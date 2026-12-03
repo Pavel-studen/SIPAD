@@ -66,7 +66,7 @@ function renderProfileStep(state) {
     const nimStatus = parseNimStatus(form.nim);
 
     return `
-        <div class="w-full max-w-[770px] mx-auto relative z-10">
+        <div class="hidden sm:block w-full max-w-[770px] mx-auto relative z-10">
             <!-- Title Box -->
             <div class="border border-[#83B9EF] bg-white px-5 py-2.5 sm:px-6 sm:py-3 mb-4 sm:mb-5">
                 <h1 class="text-[26px] sm:text-[34px] font-bold text-[#486284] leading-tight tracking-tight">Profile</h1>
@@ -262,6 +262,179 @@ function renderProfileStep(state) {
                 </div>
             </div>
         </div>
+
+        <!-- Mobile Profile View matching UI_MOBILE/UI_MAHASISWA/Profil & Pilih Peran.png -->
+        <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
+            ${isLocked ? `
+                <div class="border border-[#83B9EF] bg-[#F0F7FF] rounded-[10px] px-3.5 py-2.5 flex items-center gap-2.5 text-[12px] text-[#045DDA] font-medium">
+                    ${uiIcons.lockClosed('w-4 h-4 shrink-0')}
+                    <span>Form profiling telah dikunci oleh dosen pengampu. Data profil hanya dapat dilihat.</span>
+                </div>
+            ` : ''}
+
+            <!-- Avatar Row -->
+            <div class="flex items-center gap-4 py-1">
+                <div class="w-[74px] h-[74px] rounded-full border border-[#83B9EF] bg-[#EDF5FE] overflow-hidden flex items-center justify-center shrink-0">
+                    ${avatarUrl
+                        ? `<img src="${escapeHtml(avatarUrl)}" alt="Foto Profil Mahasiswa" class="w-full h-full object-cover" />`
+                        : uiIcons.avatarPlaceholder('w-[84%] h-[84%] text-[#0773DF]')
+                    }
+                </div>
+                <div class="min-w-0 space-y-1">
+                    <p class="text-[17px] font-bold text-[#486284] truncate">${escapeHtml(form.name || state.user?.name || 'Mahasiswa')}</p>
+                    <input
+                        type="file"
+                        id="profile-avatar-input-mobile"
+                        data-action="upload-avatar"
+                        accept="image/png,image/jpeg,image/webp"
+                        class="hidden"
+                        ${isLocked ? 'disabled' : ''}
+                    />
+                    <label
+                        for="profile-avatar-input-mobile"
+                        class="inline-block text-[13.5px] font-medium text-[#0773DF] ${isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:opacity-75'}"
+                    >
+                        ${avatarUploading ? 'Mengunggah foto...' : 'Upload Your Best Look!'}
+                    </label>
+                </div>
+            </div>
+
+            <!-- 1. Nama -->
+            <div class="space-y-1.5">
+                <label class="block text-[13.5px] font-bold text-[#486284]">Nama</label>
+                <div class="flex items-center border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5">
+                    <input
+                        type="text"
+                        data-input="profile-name"
+                        value="${escapeHtml(form.name)}"
+                        placeholder="Nama Kamu siapa?"
+                        ${isLocked ? 'readonly' : ''}
+                        class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
+                    />
+                </div>
+            </div>
+
+            <!-- 2. Email -->
+            <div class="space-y-1.5">
+                <label class="block text-[13.5px] font-bold text-[#486284]">Email</label>
+                <div class="flex items-center border-[1.5px] border-[#0773DF] rounded-[10px] bg-[#F8FBFF] min-h-[46px] px-3.5">
+                    <span class="w-full text-[14px] text-[#486284] truncate select-all">${escapeHtml(form.email || state.user?.email || '-')}</span>
+                </div>
+            </div>
+
+            <!-- 3. NIM / Angkatan -->
+            <div class="space-y-1">
+                <label class="block text-[13.5px] font-bold text-[#486284]">NIM / Angkatan</label>
+                <div class="flex items-center border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5">
+                    <input
+                        type="text"
+                        data-input="profile-nim"
+                        value="${escapeHtml(form.nim)}"
+                        placeholder="21/471001/SV/19001"
+                        ${isLocked ? 'readonly' : ''}
+                        class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
+                    />
+                </div>
+                <div id="nim-status-helper-mobile" class="px-0.5 text-[11px] leading-tight">
+                    ${nimStatus.empty
+                        ? '<span class="text-[#5F7693]">Format NIM UGM: <span class="font-mono">21/471001/SV/19001</span></span>'
+                        : nimStatus.valid
+                            ? `<span class="text-[#308242] font-medium">Format NIM valid • Angkatan ${escapeHtml(nimStatus.angkatan)}</span>`
+                            : '<span class="text-amber-600 font-medium">Gunakan format NIM UGM: 21/471001/SV/19001</span>'
+                    }
+                </div>
+            </div>
+
+            <!-- 4. Role utama -->
+            <div class="space-y-1.5 relative">
+                <label class="block text-[13.5px] font-bold text-[#486284]">Role utama</label>
+                <button
+                    type="button"
+                    data-action="toggle-role-dropdown"
+                    data-slot="1"
+                    ${isLocked ? 'disabled' : ''}
+                    aria-expanded="${openRoleDropdown === 1 ? 'true' : 'false'}"
+                    class="w-full flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isLocked ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
+                >
+                    <span class="text-[14px] ${role1 ? 'text-[#486284] font-medium' : 'text-[#7C93AE]'} truncate">
+                        ${role1 ? escapeHtml(roleShortLabel(role1.code, role1.name)) : 'Pilih Role Utama'}
+                    </span>
+                    <span class="text-[#486284] shrink-0 transition-transform ${openRoleDropdown === 1 ? 'rotate-180' : ''}">
+                        ${uiIcons.chevronDown('w-4 h-4')}
+                    </span>
+                </button>
+                ${openRoleDropdown === 1 ? renderRolePopover(roles, 1, form.role_1_id, form.role_2_id) : ''}
+            </div>
+
+            <!-- 5. Role kedua -->
+            <div class="space-y-1.5 relative">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="block text-[13.5px] font-bold text-[#486284]">Role kedua</label>
+                    ${isRole2Required && !isBypass && !role2 ? '<span class="text-[10.5px] font-semibold bg-[#E6F2FF] text-[#0773DF] px-2 py-0.5 rounded">Wajib</span>' : ''}
+                </div>
+                ${isBypass ? `
+                    <div aria-disabled="true" class="w-full flex items-center border-[1.5px] border-[#83B9EF] rounded-[10px] bg-[#F8FAFC] min-h-[46px] px-3.5 text-[14px] italic text-[#64748B] cursor-not-allowed">
+                        Gabisa ambil role kedua :(
+                    </div>
+                ` : `
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            data-action="toggle-role-dropdown"
+                            data-slot="2"
+                            ${isLocked ? 'disabled' : ''}
+                            aria-expanded="${openRoleDropdown === 2 ? 'true' : 'false'}"
+                            class="flex-1 min-w-0 flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isLocked ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
+                        >
+                            <span class="text-[14px] ${role2 ? 'text-[#486284] font-medium' : 'text-[#7C93AE]'} truncate">
+                                ${role2 ? escapeHtml(roleShortLabel(role2.code, role2.name)) : 'Pilih Role Kedua'}
+                            </span>
+                            <span class="text-[#486284] shrink-0 transition-transform ${openRoleDropdown === 2 ? 'rotate-180' : ''}">
+                                ${uiIcons.chevronDown('w-4 h-4')}
+                            </span>
+                        </button>
+                        ${role2 && !isRole2Required && !isLocked ? `
+                            <button
+                                type="button"
+                                data-action="clear-role-2"
+                                title="Hapus pilihan role ke-2"
+                                class="min-h-[46px] px-3.5 border-[1.5px] border-[#83B9EF] rounded-[10px] text-[#5F7693] text-[16px] font-bold cursor-pointer"
+                            >&times;</button>
+                        ` : ''}
+                    </div>
+                    ${openRoleDropdown === 2 ? renderRolePopover(roles, 2, form.role_1_id, form.role_2_id) : ''}
+                `}
+            </div>
+
+            <!-- 6. Portofolio -->
+            <div class="space-y-1.5">
+                <label class="block text-[13.5px] font-bold text-[#486284]">Portofolio</label>
+                <div class="flex items-center border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] pl-3.5 pr-2.5 gap-2">
+                    <input
+                        type="text"
+                        data-input="profile-portfolio"
+                        value="${escapeHtml(form.portfolio_link)}"
+                        placeholder="https://github.com/..."
+                        ${isLocked ? 'readonly' : ''}
+                        class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
+                    />
+                    <span class="bg-[#0773DF] text-white rounded-[6px] px-2.5 py-1.5 inline-flex items-center justify-center shrink-0">
+                        ${uiIcons.uploadTray('w-3.5 h-3.5 text-white')}
+                    </span>
+                </div>
+            </div>
+
+            <!-- 7. Selanjutnya Button -->
+            <div class="pt-2">
+                <button
+                    type="button"
+                    data-action="go-skillset"
+                    class="w-full min-h-[46px] bg-[#0773DF] active:bg-[#0558B0] text-white font-semibold text-[14.5px] rounded-[10px] shadow-xs transition cursor-pointer"
+                >
+                    Selanjutnya
+                </button>
+            </div>
+        </div>
     `;
 }
 
@@ -283,7 +456,7 @@ function renderSkillsetStep(state) {
     };
 
     return `
-        <div class="w-full max-w-[770px] mx-auto relative z-10">
+        <div class="hidden sm:block w-full max-w-[770px] mx-auto relative z-10">
             <!-- Title Box -->
             <div class="border border-[#83B9EF] bg-white px-5 py-2.5 sm:px-6 sm:py-3 mb-4 sm:mb-5">
                 <h1 class="text-[26px] sm:text-[34px] font-bold text-[#486284] leading-tight tracking-tight">Skillset Form</h1>
@@ -411,6 +584,118 @@ function renderSkillsetStep(state) {
                     ` : ''}
                 </div>
             </div>
+        </div>
+
+        <!-- Mobile Skillset Form matching UI_MOBILE/UI_MAHASISWA/UX.png -->
+        <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-5 relative z-10 pb-6">
+            <div class="text-center space-y-1 pt-1">
+                <p class="text-[21px] font-bold text-[#486284] leading-snug">Wih! Kerenn kamu pilih</p>
+                <p class="text-[24px] font-bold text-[#0773DF] leading-tight">
+                    ${escapeHtml(roleShortLabel(activeRole?.code, activeRole?.name))}
+                </p>
+                <p class="text-[21px] font-bold text-[#486284] leading-snug">sebagai role pilihan kamu!</p>
+            </div>
+
+            ${role2 ? `
+                <div class="grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        data-action="switch-skill-role"
+                        data-slot="1"
+                        class="px-3 py-2 rounded-[8px] text-[12px] font-semibold border transition cursor-pointer ${currentSlot === 1
+                            ? 'bg-[#0773DF] border-[#0773DF] text-white'
+                            : 'bg-white border-[#83B9EF] text-[#486284]'
+                        }"
+                    >
+                        Role 1: ${escapeHtml(roleShortLabel(role1?.code, role1?.name))} (${countSelectedForRole(role1)})
+                    </button>
+                    <button
+                        type="button"
+                        data-action="switch-skill-role"
+                        data-slot="2"
+                        class="px-3 py-2 rounded-[8px] text-[12px] font-semibold border transition cursor-pointer ${currentSlot === 2
+                            ? 'bg-[#0773DF] border-[#0773DF] text-white'
+                            : 'bg-white border-[#83B9EF] text-[#486284]'
+                        }"
+                    >
+                        Role 2: ${escapeHtml(roleShortLabel(role2?.code, role2?.name))} (${countSelectedForRole(role2)})
+                    </button>
+                </div>
+            ` : ''}
+
+            ${groups.length === 0 ? `
+                <div class="border-[1.5px] border-[#0773DF] rounded-[12px] p-6 text-center text-[13px] text-[#5F7693] bg-white">
+                    Belum ada item skillset terdaftar untuk role ini.
+                </div>
+            ` : `
+                <div class="space-y-4">
+                    ${groups.map((group) => `
+                        <div class="space-y-2">
+                            <h3 class="text-[14px] font-bold text-[#486284]">
+                                ${escapeHtml(group.title)}
+                            </h3>
+                            <div class="border-[1.5px] border-[#0773DF] rounded-[12px] bg-white divide-y divide-[#D8E8FC] overflow-hidden">
+                                ${group.skills.map((skill) => {
+                                    const checked = form.skill_ids.has(Number(skill.id));
+                                    return `
+                                        <label class="flex items-center gap-3 px-4 py-3.5 select-none ${isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer active:bg-[#F3F8FE]'}">
+                                            <input
+                                                type="checkbox"
+                                                data-action="toggle-skill"
+                                                data-skill-id="${skill.id}"
+                                                ${checked ? 'checked' : ''}
+                                                ${isLocked ? 'disabled' : ''}
+                                                class="sr-only"
+                                            />
+                                            <span class="w-[22px] h-[22px] rounded-[5px] border-[1.5px] shrink-0 flex items-center justify-center transition ${checked
+                                                ? 'bg-[#0773DF] border-[#0773DF] text-white'
+                                                : 'bg-white border-[#7C93AE]'
+                                            }">
+                                                ${checked ? uiIcons.check('w-3.5 h-3.5 text-white') : ''}
+                                            </span>
+                                            <span class="text-[13.5px] italic text-[#486284] leading-snug">
+                                                ${escapeHtml(skill.name)}
+                                            </span>
+                                        </label>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `}
+
+            <div class="pt-1 flex items-center gap-3">
+                <button
+                    type="button"
+                    data-action="submit-profile-check"
+                    ${isLocked || submitting ? 'disabled' : ''}
+                    class="flex-1 min-h-[46px] bg-[#0773DF] active:bg-[#0558B0] disabled:opacity-55 text-white font-semibold text-[14.5px] rounded-[10px] shadow-xs transition cursor-pointer"
+                >
+                    ${submitting ? 'Menyimpan...' : 'Simpan'}
+                </button>
+                <button
+                    type="button"
+                    data-action="clear-role-skills"
+                    data-role-id="${activeRole?.id || ''}"
+                    ${isLocked || submitting ? 'disabled' : ''}
+                    class="px-5 min-h-[46px] text-[#0773DF] font-semibold text-[14px] rounded-[10px] active:bg-[#EDF5FE] disabled:opacity-55 cursor-pointer"
+                >
+                    Clear
+                </button>
+            </div>
+
+            ${role2 && currentSlot === 1 ? `
+                <button
+                    type="button"
+                    data-action="switch-skill-role"
+                    data-slot="2"
+                    class="w-full min-h-[42px] border border-[#0773DF] text-[#0773DF] bg-white rounded-[10px] font-semibold text-[13px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                    <span>Lanjut Skill Role 2</span>
+                    ${uiIcons.arrowRight('w-3.5 h-3.5 text-[#0773DF]')}
+                </button>
+            ` : ''}
         </div>
     `;
 }

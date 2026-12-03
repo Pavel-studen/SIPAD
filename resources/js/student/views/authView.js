@@ -7,18 +7,18 @@ export function renderAccessBlockedScreen(state) {
         'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id yang diizinkan untuk login.';
 
     return `
-        <div class="min-h-dvh bg-[#1A1A1A] text-[#E8EAED] flex flex-col items-center justify-center p-4 sm:p-8">
-            <div class="w-full max-w-[820px] bg-[#0E0E0E] border border-[#2C2C2C] rounded-[16px] overflow-hidden shadow-2xl animate-modal-in">
+        <div class="min-h-dvh bg-[#1F1F1F] text-[#E8EAED] flex flex-col items-center justify-center p-4 sm:p-8">
+            <div class="w-full max-w-[840px] bg-[#0F0F0F] border border-[#2C2C2C] rounded-[22px] overflow-hidden shadow-2xl animate-modal-in">
                 <!-- Google Bar -->
-                <div class="px-5 sm:px-7 py-3.5 border-b border-[#2C2C2C] flex items-center gap-3">
+                <div class="px-6 sm:px-8 py-4 border-b border-[#2C2C2C] flex items-center gap-3">
                     ${uiIcons.googleG('w-4 h-4 shrink-0')}
                     <span class="text-[13.5px] sm:text-[14px] font-medium text-[#E8EAED]">Login dengan Google</span>
                 </div>
 
-                <!-- 2-Column Google 403 Body -->
-                <div class="p-6 sm:p-10 grid grid-cols-1 md:grid-cols-2 gap-7 md:gap-10 items-start">
-                    <div class="space-y-5">
-                        <h1 class="text-[24px] sm:text-[31px] font-normal text-white leading-snug tracking-tight">
+                <!-- 2-Column Google 403 Body matching Landing Page - Error.png -->
+                <div class="p-6 sm:p-11 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-start">
+                    <div class="space-y-6">
+                        <h1 class="text-[24px] sm:text-[32px] font-normal text-white leading-snug tracking-tight">
                             Akses diblokir: SistemPAD hanya dapat digunakan dalam organisasinya
                         </h1>
 
@@ -32,18 +32,22 @@ export function renderAccessBlockedScreen(state) {
 
                     <div class="space-y-4 text-[13px] sm:text-[13.5px] text-[#C4C7C5] leading-relaxed">
                         <p>
-                            SistemPAD dibatasi untuk pengguna dalam organisasinya (<span class="text-[#8AB4F8] font-medium">@mail.ugm.ac.id</span>).
-                            Jika Anda merasa seharusnya Anda memiliki akses, Anda dapat menghubungi
+                            SistemPAD dibatasi untuk pengguna dalam organisasinya. Jika Anda merasa seharusnya Anda memiliki akses, Anda dapat menghubungi
                             <span class="text-[#8AB4F8]">developer</span>.
+                            <span class="text-[#8AB4F8]">Pelajari lebih lanjut error ini</span>
+                        </p>
+
+                        <p class="text-[12.5px] text-[#C4C7C5]">
+                            Jika Anda adalah developer SistemPAD, <span class="text-[#8AB4F8]">lihat detail error</span>.
+                        </p>
+
+                        <p class="text-[12.5px] text-[#9AA0A6]">
+                            Error 403: org_internal
                         </p>
 
                         <div class="bg-[#1B1B1B] border border-[#303134] rounded-[8px] px-3.5 py-2.5 text-[12px] text-[#F28B82]">
                             ${escapeHtml(blockedMessage)}
                         </div>
-
-                        <p class="text-[12.5px] text-[#9AA0A6]">
-                            Error 403: org_internal
-                        </p>
 
                         <div class="pt-2">
                             <button
@@ -59,7 +63,7 @@ export function renderAccessBlockedScreen(state) {
             </div>
 
             <!-- Google Footer Row -->
-            <div class="w-full max-w-[820px] mt-4 px-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#9AA0A6]">
+            <div class="w-full max-w-[840px] mt-4 px-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#9AA0A6]">
                 <span>Indonesia &#9662;</span>
                 <div class="flex items-center gap-5">
                     <span>Bantuan</span>
@@ -134,43 +138,40 @@ export function renderAuthScreen(state) {
 
     return `
         <div class="min-h-dvh flex flex-col bg-white">
-            <!-- Header matching UI_LANDING_PAGE.png -->
+            <!-- Header matching Landing Page.png + Official White SVG Logo -->
             <header class="bg-[#0773DF] text-white h-[60px] sm:h-[68px] w-full shrink-0 shadow-xs">
                 <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
                     <button
                         type="button"
                         data-action="back-to-landing"
-                        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
+                        class="inline-flex items-center py-1 hover:opacity-90 transition cursor-pointer shrink-0"
+                        title="Beranda SIPAD"
                     >
-                        <span class="font-mono font-bold text-[14px] sm:text-[16px] tracking-[0.16em] text-white">SIPAD</span>
+                        <img src="/assets/logos/logo-white.svg" alt="SIPAD" class="h-[24px] sm:h-[28px] w-auto object-contain block" />
                     </button>
 
                     <button
                         type="button"
                         data-action="sso-login"
                         ${state.authLoading ? 'disabled' : ''}
-                        class="bg-white hover:bg-[#F0F7FF] text-[#181C1F] font-mono font-bold text-[12px] sm:text-[13px] px-5 sm:px-7 py-1.5 min-h-[38px] rounded-[5px] transition shadow-2xs cursor-pointer"
+                        class="bg-white hover:bg-[#F0F7FF] text-[#486284] font-mono font-bold text-[12px] sm:text-[13px] px-5 sm:px-7 py-1.5 min-h-[38px] rounded-[5px] transition shadow-2xs cursor-pointer"
                     >
                         LOGIN
                     </button>
                 </div>
             </header>
 
-            <!-- Hero Section matching UI_LANDING_PAGE.png -->
+            <!-- Hero Section matching Landing Page.png -->
             <main class="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14">
-                <div class="w-full max-w-[920px] grid grid-cols-1 md:grid-cols-2 items-center gap-8 md:gap-14">
+                <div class="w-full max-w-[960px] grid grid-cols-1 md:grid-cols-2 items-center gap-10 md:gap-16">
                     <!-- Left Copy + Continue with Google -->
                     <div class="space-y-4">
-                        <p class="text-[12.5px] sm:text-[13px] font-semibold text-[#486284]">
-                            SIPAD — Proyek Aplikasi Dasar SV UGM
-                        </p>
-
                         <h1 class="text-[32px] sm:text-[42px] font-bold text-[#486284] leading-tight tracking-tight">
                             Selamat Datang!
                         </h1>
 
-                        <p class="text-[13px] sm:text-[14px] text-[#7D92AE] leading-relaxed">
-                            Sistem informasi pemetaan peran, pembentukan tim, bimbingan asisten praktikum, dan kotak pengaduan PAD.
+                        <p class="text-[13.5px] sm:text-[14.5px] text-[#7D92AE] leading-relaxed">
+                            Platform web ini memfasilitasi pembentukan kelompok mahasiswa KRS PAD yang sedang berjalan. Sistemnya menerapkan skill-based matching serta peninjauan evaluasi tim yang transparan. Hasilnya menjadi bahan evaluasi kinerja tim dan pertimbangan untuk PAD 2.
                         </p>
 
                         ${error ? `
@@ -190,7 +191,7 @@ export function renderAuthScreen(state) {
                                 type="button"
                                 data-action="sso-login"
                                 ${state.authLoading ? 'disabled' : ''}
-                                class="w-full border border-[#94A3B8] hover:border-[#0773DF] hover:bg-[#F7FAFF] disabled:opacity-60 text-[#181C1F] font-medium text-[13px] sm:text-[13.5px] rounded-[8px] min-h-[44px] px-4 py-2.5 bg-white flex items-center justify-center gap-2.5 transition shadow-2xs cursor-pointer"
+                                class="w-full border border-[#CBD5E1] hover:border-[#0773DF] hover:bg-[#F7FAFF] disabled:opacity-60 text-[#486284] font-medium text-[13.5px] rounded-[8px] min-h-[46px] px-4 py-2.5 bg-white flex items-center justify-center gap-2.5 transition shadow-2xs cursor-pointer"
                             >
                                 ${uiIcons.googleG('w-4 h-4 shrink-0')}
                                 <span>${state.authLoading ? 'Menghubungkan ke Google SSO...' : 'Continue with Google'}</span>
@@ -284,16 +285,18 @@ export function renderAuthScreen(state) {
                         ` : ''}
                     </div>
 
-                    <!-- Right Illustration Box matching UI_LANDING_PAGE.png -->
+                    <!-- Right Official Blue SIPAD Logo matching Landing Page.png -->
                     <div class="flex justify-center">
-                        <div class="w-full max-w-[350px] aspect-square rounded-[18px] overflow-hidden border border-[#E2E8F0] shadow-xs bg-[#ECF1F6]">
-                            ${uiIcons.landingHeroArt()}
-                        </div>
+                        <img
+                            src="/assets/logos/logo-blue.svg"
+                            alt="SIPAD — Sistem Informasi PAD"
+                            class="w-full max-w-[300px] sm:max-w-[380px] h-auto object-contain block"
+                        />
                     </div>
                 </div>
             </main>
 
-            <!-- Footer matching UI_LANDING_PAGE.png -->
+            <!-- Footer matching Landing Page.png -->
             <footer class="py-5 px-4 text-center text-[13px] sm:text-[14px] font-medium text-[#486284] shrink-0">
                 Made with <span class="text-red-500" aria-label="love">&#10084;&#65039;</span> by Tim PAD 5
             </footer>

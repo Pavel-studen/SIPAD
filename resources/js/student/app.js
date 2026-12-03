@@ -72,6 +72,7 @@ import {
     isGreenPortalTab,
     renderBottomNav,
     renderDecorativeFlowers,
+    renderGreenDecorativeFlowers,
     renderGreenSideGrids,
     renderHeader,
 } from './views/layout.js';
@@ -235,6 +236,8 @@ function renderApp() {
         'practitioner-complaint-detail': 'SIPAD — Detail Pengaduan',
         'practitioner-project': 'SIPAD — Hasil Pengacakan & Proyek',
         'asprak-dashboard': 'SIPAD — Asisten Praktikum',
+        'asprak-project': 'SIPAD — Input Proyek Asprak',
+        'asprak-complaint': 'SIPAD — Detail Pengaduan Asprak',
     };
     if (roleTitleMap[state.activeTab]) {
         document.title = roleTitleMap[state.activeTab];
@@ -242,11 +245,17 @@ function renderApp() {
         document.title = 'SIPAD — Portal Mahasiswa';
     }
 
+    const bgDecorHtml = state.activeTab === 'asprak-dashboard'
+        ? renderGreenDecorativeFlowers()
+        : isGreen
+            ? renderGreenSideGrids()
+            : renderDecorativeFlowers();
+
     rootEl.innerHTML = `
         ${renderHeader(state)}
 
         <main class="flex-1 relative flex flex-col justify-between">
-            ${isGreen ? renderGreenSideGrids() : renderDecorativeFlowers()}
+            ${bgDecorHtml}
 
             <section class="flex-1 w-full ${paddingClasses} flex flex-col justify-center">
                 ${pageHtml}
@@ -769,6 +778,9 @@ async function navigateToTab(tab, pushHistory = true, extraId = null) {
     state.masterAdmin.mobileSubpage = null;
     state.dosen.mobileSubpage = null;
     state.practitioner.teamSubpage = null;
+    state.asprak.mobileSubpage = null;
+    state.asprak.selectedTeamId = null;
+    state.myTeam.mobileDetailOpen = false;
     if (pushHistory) {
         syncUrlToTab(tab, false, extraId);
     }
@@ -943,16 +955,17 @@ function buildCombinedComplaintDescription() {
 }
 
 function updateNimHelperDom(nimValue) {
-    const el = document.getElementById('nim-status-helper');
-    if (!el) return;
     const status = parseNimStatus(nimValue);
-    if (status.empty) {
-        el.innerHTML = '<span class="text-[#5F7693]">Format NIM UGM: <span class="font-mono">21/471001/SV/19001</span></span>';
-    } else if (status.valid) {
-        el.innerHTML = `<span class="text-[#308242] font-medium">Format NIM valid • Angkatan ${escapeHtml(status.angkatan)}</span>`;
-    } else {
-        el.innerHTML = '<span class="text-amber-600 font-medium">Gunakan format NIM UGM: 21/471001/SV/19001</span>';
-    }
+    const html = status.empty
+        ? '<span class="text-[#5F7693]">Format NIM UGM: <span class="font-mono">21/471001/SV/19001</span></span>'
+        : status.valid
+            ? `<span class="text-[#308242] font-medium">Format NIM valid • Angkatan ${escapeHtml(status.angkatan)}</span>`
+            : '<span class="text-amber-600 font-medium">Gunakan format NIM UGM: 21/471001/SV/19001</span>';
+
+    ['nim-status-helper', 'nim-status-helper-mobile'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+    });
 }
 
 let searchDebounceTimer = null;
@@ -1625,19 +1638,46 @@ document.addEventListener('click', async (event) => {
                 renderApp();
                 window.setTimeout(() => {
                     if (state.activeTab === 'hasil-role' && state.myTeam.data?.has_team) {
-                        state.modal = { type: 'team-detail' };
+                        if (window.innerWidth < 640) {
+                            state.myTeam.mobileDetailOpen = true;
+                        } else {
+                            state.modal = { type: 'team-detail' };
+                        }
                         renderApp();
                     }
                 }, 520);
+            } else {
+                if (window.innerWidth < 640) {
+                    state.myTeam.mobileDetailOpen = true;
+                } else {
+                    state.modal = { type: 'team-detail' };
+                }
+                renderApp();
+            }
+            break;
+
+        case 'open-team-detail-direct':
+            if (window.innerWidth < 640) {
+                if (state.activeTab !== 'hasil-role') {
+                    await navigateToTab('hasil-role');
+                }
+                state.myTeam.mobileDetailOpen = true;
+                renderApp();
             } else {
                 state.modal = { type: 'team-detail' };
                 renderApp();
             }
             break;
 
+        case 'close-mobile-team-detail':
+            state.myTeam.mobileDetailOpen = false;
+            renderApp();
+            break;
+
         case 'reset-card-flips':
             state.myTeam.roleCardFlipped = false;
             state.myTeam.teamCardFlipped = false;
+            state.myTeam.mobileDetailOpen = false;
             renderApp();
             break;
 
@@ -1744,7 +1784,55 @@ document.addEventListener('click', async (event) => {
         case 'asprak-open-team': {
             const teamId = Number(actionEl.dataset.teamId);
             state.asprak.selectedTeamId = teamId;
-            state.modal = { type: 'asprak-team-detail' };
+            if (window.innerWidth < 640) {
+                state.asprak.mobileSubpage = 'team-detail';
+            } else {
+                state.modal = { type: 'asprak-team-detail' };
+            }
+            renderApp();
+            break;
+        }
+
+        case 'asprak-close-mobile-team':
+            state.asprak.selectedTeamId = null;
+            state.asprak.mobileSubpage = null;
+            renderApp();
+            break;
+
+        case 'asprak-team-page':
+            state.asprak.teamPage = Number(actionEl.dataset.page || 1);
+            renderApp();
+            break;
+
+        case 'asprak-open-team-detail': {
+            const tid = Number(actionEl.dataset.teamId);
+            state.asprak.selectedTeamId = tid;
+            prefillAsprakProjectForm(tid);
+            if (window.innerWidth < 640) {
+                state.asprak.mobileSubpage = 'detail';
+            } else {
+                state.modal = { type: 'green-team-detail', scope: 'asprak', teamId: tid };
+            }
+            renderApp();
+            break;
+        }
+
+        case 'asprak-close-team-detail':
+            state.asprak.selectedTeamId = null;
+            state.asprak.mobileSubpage = null;
+            state.modal = null;
+            renderApp();
+            break;
+
+        case 'asprak-open-project-edit': {
+            const tid = Number(actionEl.dataset.teamId || state.asprak.selectedTeamId);
+            prefillAsprakProjectForm(tid);
+            if (window.innerWidth < 640) {
+                state.asprak.selectedTeamId = tid;
+                state.asprak.mobileSubpage = 'project-edit';
+            } else {
+                state.modal = { type: 'green-project-edit', scope: 'asprak', teamId: tid };
+            }
             renderApp();
             break;
         }
@@ -1775,10 +1863,10 @@ document.addEventListener('click', async (event) => {
                 }
             } catch (error) {
                 state.modal = {
-                    type: 'alert',
+                    type: 'green-alert',
                     title: 'Gagal Menandai Tinjauan',
                     subtitle: formatApiError(error, 'Tidak dapat memperbarui status tinjauan.'),
-                    buttonLabel: 'Tutup',
+                    buttonLabel: 'Oke',
                 };
             } finally {
                 state.asprak.reviewingId = null;
@@ -1795,6 +1883,16 @@ document.addEventListener('click', async (event) => {
             const fallbackId = requestedTeamId || state.asprak.projectForm.team_id || state.asprak.teams[0]?.id || null;
             prefillAsprakProjectForm(fallbackId);
             state.activeTab = 'asprak-project';
+            state.asprak.selectedTeamId = null;
+            state.asprak.mobileSubpage = null;
+            if (requestedTeamId) {
+                state.asprak.selectedTeamId = requestedTeamId;
+                if (window.innerWidth < 640) {
+                    state.asprak.mobileSubpage = 'detail';
+                } else {
+                    state.modal = { type: 'green-project-edit', scope: 'asprak', teamId: requestedTeamId };
+                }
+            }
             syncUrlToTab('asprak-project');
             renderApp();
             break;
@@ -1812,6 +1910,51 @@ document.addEventListener('click', async (event) => {
         // --- Mobile Navigation & Back Actions ---
         case 'mobile-back': {
             const tab = state.activeTab;
+            if (tab === 'pilih-peran') {
+                if (state.profiling.step === 'skillset') {
+                    state.profiling.step = 'profile';
+                    renderApp();
+                } else {
+                    await navigateToTab('dashboard');
+                }
+                break;
+            }
+            if (tab === 'hasil-role') {
+                if (state.myTeam.mobileDetailOpen) {
+                    state.myTeam.mobileDetailOpen = false;
+                    renderApp();
+                } else {
+                    await navigateToTab('dashboard');
+                }
+                break;
+            }
+            if (tab === 'pengaduan') {
+                await navigateToTab('dashboard');
+                break;
+            }
+            if (tab === 'asprak-dashboard') {
+                state.asprak.mobileSubpage = null;
+                state.asprak.selectedTeamId = null;
+                renderApp();
+                break;
+            }
+            if (tab === 'asprak-complaint') {
+                await navigateToTab('asprak-dashboard');
+                break;
+            }
+            if (tab === 'asprak-project') {
+                if (state.asprak.mobileSubpage === 'project-edit') {
+                    state.asprak.mobileSubpage = 'detail';
+                    renderApp();
+                } else if (state.asprak.selectedTeamId) {
+                    state.asprak.selectedTeamId = null;
+                    state.asprak.mobileSubpage = null;
+                    renderApp();
+                } else {
+                    await navigateToTab('asprak-dashboard');
+                }
+                break;
+            }
             if (tab === 'master-admin') {
                 state.masterAdmin.mobileSubpage = null;
                 state.masterAdmin.revokeTarget = null;
@@ -2406,6 +2549,18 @@ document.addEventListener('click', async (event) => {
             await loadDosenArchivableStudents();
             break;
 
+        case 'archival-select-all-btn': {
+            const list = Array.isArray(state.dosen.archival.list) ? state.dosen.archival.list : [];
+            const allSelected = list.length > 0 && list.every((s) => state.dosen.archival.selectedIds.has(Number(s.user_id)));
+            if (allSelected) {
+                state.dosen.archival.selectedIds = new Set();
+            } else {
+                state.dosen.archival.selectedIds = new Set(list.map((s) => Number(s.user_id)));
+            }
+            renderApp();
+            break;
+        }
+
         case 'archival-submit':
             await executeDosenArchiveSelected();
             break;
@@ -2642,11 +2797,11 @@ async function executeSaveAsprakProject() {
 
     if (missing.length > 0) {
         state.modal = {
-            type: 'alert',
+            type: 'green-alert',
             title: 'Data Proyek Belum Lengkap',
             subtitle: 'Mohon lengkapi informasi proyek terlebih dahulu.',
             details: missing,
-            buttonLabel: 'Siyapp',
+            buttonLabel: 'Oke',
         };
         renderApp();
         return;
@@ -2663,20 +2818,20 @@ async function executeSaveAsprakProject() {
         });
 
         await loadAsprakData(true);
+        state.asprak.mobileSubpage = state.asprak.selectedTeamId ? 'detail' : null;
 
         state.modal = {
-            type: 'alert',
+            type: 'green-alert',
             title: 'Detail Proyek Tersimpan!',
             subtitle: `Metadata proyek untuk Kelompok ${team_id} berhasil disimpan.`,
-            buttonLabel: 'Kembali ke Daftar Tim',
-            onCloseTab: 'asprak-dashboard',
+            buttonLabel: 'Oke',
         };
     } catch (error) {
         state.modal = {
-            type: 'alert',
+            type: 'green-alert',
             title: 'Gagal Menyimpan Proyek',
             subtitle: formatApiError(error, 'Terjadi kendala saat menyimpan detail proyek.'),
-            buttonLabel: 'Siyapp',
+            buttonLabel: 'Oke',
         };
     } finally {
         state.asprak.projectSubmitting = false;

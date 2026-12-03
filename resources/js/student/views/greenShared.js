@@ -1,4 +1,4 @@
-import { roleIcon, uiIcons } from '../icons.js';
+import { flower8Petal, roleIcon, uiIcons } from '../icons.js';
 import {
     escapeHtml,
     formatDateIndo,
@@ -1090,7 +1090,10 @@ export function renderGreenTeamResults({
         mobileView = `
             <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
                 <div>
-                    <h1 class="text-[22px] font-bold text-[#486284] tracking-tight">INPUT DETAIL PROYEK</h1>
+                    <div class="flex items-start justify-between gap-2">
+                        <h1 class="text-[22px] font-bold text-[#486284] tracking-tight">INPUT DETAIL PROYEK</h1>
+                        ${flower8Petal('w-10 h-10 shrink-0', 'green')}
+                    </div>
                     <p class="text-[12.5px] text-[#5F7693] mt-1 leading-relaxed">
                         *Silakan ketik manual detail proyek yang dibawa oleh Mitra / Project Owner untuk kelas PAD.
                     </p>
@@ -1227,7 +1230,11 @@ export function renderGreenTeamResults({
             { code: 'BE', label: 'Back End' },
         ];
         const teamComplaints = (complaints || []).filter((c) => Number(c.team_id) === Number(selectedTeam.id));
-        const openComplaintAction = scope === 'dosen' ? 'dosen-open-complaint' : 'practitioner-open-complaint';
+        const openComplaintAction = scope === 'dosen'
+            ? 'dosen-open-complaint'
+            : scope === 'asprak'
+                ? 'asprak-open-complaint'
+                : 'practitioner-open-complaint';
 
         mobileView = `
             <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
@@ -1366,7 +1373,8 @@ export function renderGreenTeamResults({
                 `;
             }).join('')
             : `
-                <div class="bg-[#CBEAD2] rounded-[10px] p-6 text-center space-y-2">
+                <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-6 text-center space-y-2">
+                    ${flower8Petal('w-12 h-12 mx-auto', 'green')}
                     <p class="text-[14px] font-bold text-[#486284]">Kelompok</p>
                     <p class="text-[18px] font-bold text-[#486284]">-</p>
                     <p class="text-[12.5px] text-[#5F7693]">Asisten Praktikum : -</p>
@@ -1377,7 +1385,10 @@ export function renderGreenTeamResults({
 
         mobileView = `
             <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
-                <h1 class="text-[24px] font-bold text-[#486284] tracking-tight">Hasil Pengacakan</h1>
+                <div class="flex items-center justify-between gap-2">
+                    <h1 class="text-[24px] font-bold text-[#486284] tracking-tight">Hasil Pengacakan</h1>
+                    ${flower8Petal('w-10 h-10 shrink-0', 'green')}
+                </div>
                 <div class="space-y-0.5">
                     <h2 class="text-[17px] font-bold text-[#486284]">Tim PAD</h2>
                     <p class="text-[12.5px] text-[#5F7693]">Total : ${total} Kelompok</p>

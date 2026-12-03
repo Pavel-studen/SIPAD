@@ -42,7 +42,7 @@
 .card-inner {
     position: relative;
     width: 100%;
-    aspect-ratio: 225 / 335;
+    aspect-ratio: 274 / 404;
     transform-style: preserve-3d;
     transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -11,7 +11,8 @@ export function isGreenPortalTab(activeTab = '') {
     return (
         activeTab === 'master-admin' ||
         activeTab.startsWith('dosen-') ||
-        activeTab.startsWith('practitioner-')
+        activeTab.startsWith('practitioner-') ||
+        activeTab.startsWith('asprak-')
     );
 }
 
@@ -109,6 +110,36 @@ function resolveGreenMobileBackTitle(state) {
         return 'Hasil Pengacakan';
     }
 
+    if (tab === 'asprak-dashboard') {
+        if (state.asprak.mobileSubpage === 'team-detail' && state.asprak.selectedTeamId) {
+            return `Detail Kelompok ${state.asprak.selectedTeamId}`;
+        }
+        return null;
+    }
+    if (tab === 'asprak-complaint') return 'Detail Pengaduan';
+    if (tab === 'asprak-project') {
+        if (state.asprak.mobileSubpage === 'project-edit') return 'Input Detail Proyek';
+        if (state.asprak.selectedTeamId) return `Detail Kelompok ${state.asprak.selectedTeamId}`;
+        return 'Hasil Pengacakan';
+    }
+
+    return null;
+}
+
+function resolveStudentMobileBackTitle(state) {
+    const tab = state.activeTab;
+    if (tab === 'pilih-peran') {
+        return state.profiling.step === 'skillset' ? 'Skillset Form' : 'Profil & Pilih Peran';
+    }
+    if (tab === 'hasil-role') {
+        if (state.myTeam.mobileDetailOpen) {
+            return `Detail Kelompok ${state.myTeam.data?.team?.id ?? ''}`;
+        }
+        return 'Hasil Role & Tim';
+    }
+    if (tab === 'pengaduan') {
+        return 'Pengaduan Tim';
+    }
     return null;
 }
 
@@ -175,11 +206,11 @@ export function renderHeader(state) {
     } else if (isAssistant) {
         roleMenuRows = `
             <button type="button" data-action="nav-tab" data-tab="asprak-dashboard" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.userOutline('w-4 h-4 text-[#0773DF]')}
+                ${uiIcons.userOutline('w-4 h-4 text-[#308242]')}
                 <span>Daftar Tim</span>
             </button>
             <button type="button" data-action="asprak-go-project" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.docEdit('w-4 h-4 text-[#0773DF]')}
+                ${uiIcons.docEdit('w-4 h-4 text-[#308242]')}
                 <span>Input Proyek</span>
             </button>
         `;
@@ -229,7 +260,11 @@ export function renderHeader(state) {
         `
         : '';
 
-    const mobileBackTitle = isGreen ? resolveGreenMobileBackTitle(state) : null;
+    const mobileBackTitle = isGreen
+        ? resolveGreenMobileBackTitle(state)
+        : resolveStudentMobileBackTitle(state);
+
+    const mobileBrandSub = isGreen ? mobileSub : 'Sistem Informasi PAD';
 
     const leftSlotHtml = mobileBackTitle
         ? `
@@ -244,42 +279,31 @@ export function renderHeader(state) {
             <button
                 type="button"
                 data-action="nav-home"
-                class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
+                class="hidden sm:inline-flex items-center py-1 hover:opacity-90 transition cursor-pointer shrink-0"
                 title="Dashboard SIPAD"
             >
-                <span class="font-bold text-[15px] tracking-[0.14em] text-white">SIPAD</span>
+                <img src="/assets/logos/logo-white.svg" alt="SIPAD" class="h-[26px] md:h-[29px] w-auto object-contain block" />
             </button>
         `
-        : isGreen
-            ? `
-                <button
-                    type="button"
-                    data-action="nav-home"
-                    class="sm:hidden flex flex-col items-start text-left leading-tight py-1 cursor-pointer shrink-0"
-                    title="Dashboard SIPAD"
-                >
-                    <span class="font-semibold text-[16px] tracking-wide text-white">SIPAD</span>
-                    <span class="font-normal text-[11px] text-white/90">${escapeHtml(mobileSub)}</span>
-                </button>
-                <button
-                    type="button"
-                    data-action="nav-home"
-                    class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
-                    title="Dashboard SIPAD"
-                >
-                    <span class="font-bold text-[15px] tracking-[0.14em] text-white">SIPAD</span>
-                </button>
-            `
-            : `
-                <button
-                    type="button"
-                    data-action="nav-home"
-                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] border border-white/75 bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
-                    title="Dashboard SIPAD"
-                >
-                    <span class="font-mono font-bold text-[14px] sm:text-[16px] tracking-[0.16em] text-white">SIPAD</span>
-                </button>
-            `;
+        : `
+            <button
+                type="button"
+                data-action="nav-home"
+                class="sm:hidden flex flex-col items-start text-left leading-tight py-1 cursor-pointer shrink-0"
+                title="Dashboard SIPAD"
+            >
+                <img src="/assets/logos/logo-white.svg" alt="SIPAD" class="h-[20px] w-auto object-contain block" />
+                <span class="font-normal text-[10.5px] text-white/90 mt-0.5">${escapeHtml(mobileBrandSub)}</span>
+            </button>
+            <button
+                type="button"
+                data-action="nav-home"
+                class="hidden sm:inline-flex items-center py-1 hover:opacity-90 transition cursor-pointer shrink-0"
+                title="Dashboard SIPAD"
+            >
+                <img src="/assets/logos/logo-white.svg" alt="SIPAD" class="h-[26px] md:h-[29px] w-auto object-contain block" />
+            </button>
+        `;
 
     return `
         <header class="${isGreen ? 'bg-[#308242]' : 'bg-[#0773DF]'} text-white h-[60px] sm:h-[64px] w-full shrink-0 relative z-30 shadow-xs">
@@ -362,11 +386,31 @@ export function renderDecorativeFlowers() {
     `;
 }
 
+export function renderGreenDecorativeFlowers() {
+    return `
+        <!-- Desktop & Tablet flanking green flowers for Asisten Praktikum -->
+        <div class="hidden sm:flex flex-col justify-between py-6 pointer-events-none select-none z-0 absolute left-2 md:left-3 lg:left-5 xl:left-14 top-8 bottom-8">
+            <div class="ml-2 xl:ml-5">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+            <div>${flower6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+            <div class="ml-3 xl:ml-6">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+        </div>
+        <div class="hidden sm:flex flex-col justify-between items-end py-6 pointer-events-none select-none z-0 absolute right-2 md:right-3 lg:right-5 xl:right-14 top-8 bottom-8">
+            <div class="mr-2 xl:mr-5">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+            <div>${flowerStar6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+            <div class="mr-3 xl:mr-6">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
+        </div>
+    `;
+}
+
 export function renderBottomNav(activeTab, user = null) {
     const userRole = String(user?.user_role || user?.role || 'student').toLowerCase();
 
-    if (activeTab === 'master-admin' || userRole === 'assistant' || activeTab.startsWith('asprak-')) {
+    if (activeTab === 'master-admin') {
         return '';
+    }
+
+    if (activeTab.startsWith('asprak-') || userRole === 'assistant') {
+        return renderAsprakBottomNav(activeTab);
     }
 
     if (activeTab.startsWith('dosen-')) {
@@ -423,15 +467,15 @@ export function renderBottomNav(activeTab, user = null) {
         .map((item) => {
             const isActive = activeTab === item.id;
             const classes = isActive
-                ? 'bg-[#0558B0] ring-2 ring-[#83B9EF] ring-offset-1 shadow-xs'
-                : 'bg-[#0773DF] active:bg-[#0561BF]';
+                ? 'bg-[#E8F1FD] text-[#0773DF] font-semibold'
+                : 'bg-transparent text-[#486284] font-medium hover:bg-[#F3F8FE]';
             return `
                 <button
                     type="button"
                     data-action="nav-tab"
                     data-tab="${item.id}"
                     aria-current="${isActive ? 'page' : 'false'}"
-                    class="min-h-[44px] rounded-[6px] font-mono font-bold text-[12px] text-white transition cursor-pointer flex items-center justify-center px-1 ${classes}"
+                    class="min-h-[42px] rounded-[8px] font-sans text-[12px] transition cursor-pointer flex items-center justify-center px-1.5 text-center ${classes}"
                 >
                     ${escapeHtml(item.label)}
                 </button>
@@ -445,8 +489,8 @@ export function renderBottomNav(activeTab, user = null) {
             ${desktopButtons}
         </nav>
 
-        <!-- Mobile Ergonomic Fixed Bottom Dock -->
-        <nav aria-label="Navigasi Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#83B9EF]/60 px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(7,115,223,0.08)]">
+        <!-- Mobile Ergonomic Fixed Bottom Dock matching UI_MOBILE/UI_MAHASISWA -->
+        <nav aria-label="Navigasi Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D8E8FC] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(7,115,223,0.06)]">
             <div class="grid grid-cols-3 gap-2 max-w-md mx-auto">
                 ${mobileButtons}
             </div>
@@ -584,6 +628,65 @@ function renderPractitionerBottomNav(items, activeTab) {
 
         <nav aria-label="Navigasi Praktisi Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#72C384] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
             <div class="grid grid-cols-3 gap-1.5 max-w-md mx-auto">
+                ${mobileButtons}
+            </div>
+        </nav>
+    `;
+}
+
+function renderAsprakBottomNav(activeTab) {
+    const items = [
+        { id: 'asprak-dashboard', label: 'Tim Bimbingan', alsoMatches: ['asprak-complaint'] },
+        { id: 'asprak-project', label: 'Input Proyek' },
+    ];
+
+    const desktopButtons = items
+        .map((item) => {
+            const isActive = isNavMatch(item, activeTab);
+            const classes = isActive
+                ? 'bg-white text-[#308242] border-[1.5px] border-[#308242] shadow-xs'
+                : 'bg-[#308242] hover:bg-[#256834] text-white border-[1.5px] border-[#308242]';
+            return `
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="${item.id}"
+                    aria-current="${isActive ? 'page' : 'false'}"
+                    class="min-w-[160px] md:min-w-[180px] px-5 h-[38px] rounded-[6px] font-sans font-semibold text-[13px] transition cursor-pointer flex items-center justify-center ${classes}"
+                >
+                    ${escapeHtml(item.label)}
+                </button>
+            `;
+        })
+        .join('');
+
+    const mobileButtons = items
+        .map((item) => {
+            const isActive = isNavMatch(item, activeTab);
+            const classes = isActive
+                ? 'bg-[#EAF6EC] text-[#308242] font-semibold'
+                : 'bg-transparent text-[#486284] font-medium hover:bg-[#F3FBF5]';
+            return `
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="${item.id}"
+                    aria-current="${isActive ? 'page' : 'false'}"
+                    class="min-h-[42px] rounded-[8px] font-sans text-[12.5px] transition cursor-pointer flex items-center justify-center px-2 text-center ${classes}"
+                >
+                    ${escapeHtml(item.label)}
+                </button>
+            `;
+        })
+        .join('');
+
+    return `
+        <nav aria-label="Navigasi Asisten Praktikum" class="hidden sm:flex items-center justify-center gap-8 md:gap-12 pt-5 pb-7 px-4 relative z-20">
+            ${desktopButtons}
+        </nav>
+
+        <nav aria-label="Navigasi Asisten Praktikum Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#72C384] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
+            <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
                 ${mobileButtons}
             </div>
         </nav>

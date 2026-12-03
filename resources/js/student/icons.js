@@ -1,85 +1,96 @@
 import { normalizeRoleCode } from './utils.js';
 
-export function flower8Petal(className = 'w-20 h-20') {
+function resolveFlowerColors(variant = 'blue') {
+    if (variant === 'green') {
+        return { petal: '#AEE2BA', center: '#308242' };
+    }
+    return { petal: '#A2CEF9', center: '#045DDA' };
+}
+
+export function flower8Petal(className = 'w-20 h-20', variant = 'blue') {
+    const { petal, center } = resolveFlowerColors(variant);
     const petals = Array.from({ length: 8 }, (_, i) => {
         const angle = i * 45;
-        return `<ellipse cx="50" cy="22" rx="13" ry="18" fill="#A2CEF9" transform="rotate(${angle} 50 50)"/>`;
+        return `<ellipse cx="50" cy="22" rx="13" ry="18" fill="${petal}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     const innerCenter = Array.from({ length: 8 }, (_, i) => {
         const angle = i * 45;
-        return `<circle cx="50" cy="37" r="6" fill="#045DDA" transform="rotate(${angle} 50 50)"/>`;
+        return `<circle cx="50" cy="37" r="6" fill="${center}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     return `
         <svg viewBox="0 0 100 100" fill="none" class="${className}" aria-hidden="true">
             ${petals}
             ${innerCenter}
-            <circle cx="50" cy="50" r="11" fill="#045DDA"/>
+            <circle cx="50" cy="50" r="11" fill="${center}"/>
         </svg>
     `;
 }
 
-export function flower6Petal(className = 'w-20 h-20') {
+export function flower6Petal(className = 'w-20 h-20', variant = 'blue') {
+    const { petal, center } = resolveFlowerColors(variant);
     const petals = Array.from({ length: 6 }, (_, i) => {
         const angle = i * 60;
-        return `<ellipse cx="50" cy="23" rx="14" ry="19" fill="#A2CEF9" transform="rotate(${angle} 50 50)"/>`;
+        return `<ellipse cx="50" cy="23" rx="14" ry="19" fill="${petal}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     const dots = Array.from({ length: 6 }, (_, i) => {
         const angle = i * 60;
-        return `<circle cx="50" cy="39" r="5" fill="#045DDA" transform="rotate(${angle} 50 50)"/>`;
+        return `<circle cx="50" cy="39" r="5" fill="${center}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     return `
         <svg viewBox="0 0 100 100" fill="none" class="${className}" aria-hidden="true">
             ${petals}
             ${dots}
-            <circle cx="50" cy="50" r="9.5" fill="#045DDA"/>
+            <circle cx="50" cy="50" r="9.5" fill="${center}"/>
         </svg>
     `;
 }
 
-export function flower5Petal(className = 'w-20 h-20') {
+export function flower5Petal(className = 'w-20 h-20', variant = 'blue') {
+    const { petal, center } = resolveFlowerColors(variant);
     const petals = Array.from({ length: 5 }, (_, i) => {
         const angle = i * 72;
         return `
             <g transform="rotate(${angle} 50 50)">
-                <path d="M50 47 C38 38, 33 22, 43 13 C46 10, 49 14, 50 17 C51 14, 54 10, 57 13 C67 22, 62 38, 50 47 Z" fill="#A2CEF9"/>
+                <path d="M50 47 C38 38, 33 22, 43 13 C46 10, 49 14, 50 17 C51 14, 54 10, 57 13 C67 22, 62 38, 50 47 Z" fill="${petal}"/>
             </g>
         `;
     }).join('');
 
     const centerArms = Array.from({ length: 5 }, (_, i) => {
         const angle = i * 72;
-        return `<ellipse cx="50" cy="39" rx="4.5" ry="9" fill="#045DDA" transform="rotate(${angle} 50 50)"/>`;
+        return `<ellipse cx="50" cy="39" rx="4.5" ry="9" fill="${center}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     return `
         <svg viewBox="0 0 100 100" fill="none" class="${className}" aria-hidden="true">
             ${petals}
             ${centerArms}
-            <circle cx="50" cy="50" r="7.5" fill="#045DDA"/>
+            <circle cx="50" cy="50" r="7.5" fill="${center}"/>
         </svg>
     `;
 }
 
-export function flowerStar6Petal(className = 'w-20 h-20') {
+export function flowerStar6Petal(className = 'w-20 h-20', variant = 'blue') {
+    const { petal, center } = resolveFlowerColors(variant);
     const petals = Array.from({ length: 6 }, (_, i) => {
         const angle = i * 60;
-        return `<path d="M50 48 C43 37, 42 20, 50 8 C58 20, 57 37, 50 48 Z" fill="#A2CEF9" transform="rotate(${angle} 50 50)"/>`;
+        return `<path d="M50 48 C43 37, 42 20, 50 8 C58 20, 57 37, 50 48 Z" fill="${petal}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     const centerArms = Array.from({ length: 6 }, (_, i) => {
         const angle = i * 60;
-        return `<path d="M50 49 L46 37 L50 31 L54 37 Z" fill="#045DDA" transform="rotate(${angle} 50 50)"/>`;
+        return `<path d="M50 49 L46 37 L50 31 L54 37 Z" fill="${center}" transform="rotate(${angle} 50 50)"/>`;
     }).join('');
 
     return `
         <svg viewBox="0 0 100 100" fill="none" class="${className}" aria-hidden="true">
             ${petals}
             ${centerArms}
-            <circle cx="50" cy="50" r="7" fill="#045DDA"/>
+            <circle cx="50" cy="50" r="7" fill="${center}"/>
         </svg>
     `;
 }

@@ -334,10 +334,10 @@ function renderAsprakTeamDetailModal(state) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-asprak-team-title"
-            class="w-full max-w-[470px] max-h-[90dvh] bg-white border-[2.5px] border-[#0773DF] rounded-[12px] shadow-[0_14px_40px_rgba(7,115,223,0.25)] flex flex-col overflow-hidden animate-modal-in"
+            class="w-full max-w-[470px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
         >
             <!-- Header -->
-            <div class="px-5 py-3 border-b border-[#83B9EF] shrink-0 flex items-center justify-between">
+            <div class="px-5 py-3 border-b border-[#B7E1C1] shrink-0 flex items-center justify-between">
                 <h2 id="modal-asprak-team-title" class="text-[18px] sm:text-[19px] font-bold text-[#486284]">
                     Detail Kelompok ${escapeHtml(team.id)}
                 </h2>
@@ -345,23 +345,23 @@ function renderAsprakTeamDetailModal(state) {
                     type="button"
                     data-action="close-modal"
                     aria-label="Tutup modal"
-                    class="sm:hidden text-[#486284] hover:text-[#0773DF] text-[20px] leading-none px-1 cursor-pointer"
+                    class="sm:hidden text-[#486284] hover:text-[#308242] text-[20px] leading-none px-1 cursor-pointer"
                 >&times;</button>
             </div>
 
             <!-- Scrollable Body -->
-            <div class="p-4 sm:p-5 overflow-y-auto sipad-scroll space-y-2.5 flex-1">
+            <div class="p-4 sm:p-5 overflow-y-auto sipad-scroll-green space-y-2.5 flex-1">
                 ${groupedRows.map((section) => `
                     <div class="space-y-1">
                         <h3 class="text-[12.5px] font-bold text-[#486284]">${escapeHtml(section.title)}</h3>
                         ${section.members.length === 0 ? `
-                            <div class="border border-[#83B9EF] bg-[#F4F8FD] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5 text-[12px] italic text-[#5F7693]">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#83B9EF] shrink-0')}
+                            <div class="border border-[#72C384] bg-[#F3FBF5] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5 text-[12px] italic text-[#5F7693]">
+                                ${roleIcon(section.code, 'w-4 h-4 text-[#72C384] shrink-0')}
                                 <span>Belum ada anggota</span>
                             </div>
                         ` : section.members.map((member) => `
-                            <div class="border border-[#83B9EF] bg-[#C0DDF9] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#0773DF] shrink-0')}
+                            <div class="border border-[#72C384] bg-[#C5E9CD] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5">
+                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242] shrink-0')}
                                 <span class="text-[12px] font-medium text-[#181C1F] truncate">
                                     ${escapeHtml(member.name || member.email || 'Mahasiswa')}
                                 </span>
@@ -370,13 +370,13 @@ function renderAsprakTeamDetailModal(state) {
                     </div>
                 `).join('')}
 
-                <hr class="border-t-2 border-[#0773DF] my-1.5" />
+                <hr class="border-t-2 border-[#308242] my-1.5" />
 
-                <!-- Pengaduan Section matching asprak_panel_2 & asprak_panel_3 -->
+                <!-- Pengaduan Section (Green Theme) -->
                 <div class="space-y-1.5">
                     <h3 class="text-[13px] font-bold text-[#486284]">Pengaduan</h3>
                     ${teamComplaints.length === 0 ? `
-                        <div class="border border-[#83B9EF] bg-[#C0DDF9] rounded-[5px] min-h-[82px] p-3">
+                        <div class="border border-[#72C384] bg-[#C5E9CD] rounded-[5px] min-h-[82px] p-3">
                             <p class="text-[12px] font-bold text-[#181C1F]">Tidak ada pengaduan</p>
                         </div>
                     ` : `
@@ -385,12 +385,12 @@ function renderAsprakTeamDetailModal(state) {
                                 const parsed = parseComplaintText(c.description);
                                 const roleTag = resolveMemberRoleLabel(c.reported?.id);
                                 return `
-                                    <div class="border border-[#83B9EF] bg-[#C0DDF9] rounded-[5px] p-3 space-y-1.5">
+                                    <div class="border border-[#72C384] bg-[#C5E9CD] rounded-[5px] p-3 space-y-1.5">
                                         <div class="flex items-start justify-between gap-2">
                                             <p class="text-[11.5px] font-bold text-[#181C1F] leading-snug">
                                                 ${escapeHtml(roleTag)} - ${escapeHtml(c.reported?.name || '-')} (${escapeHtml(c.reported?.nim || '-')})
                                             </p>
-                                            ${c.is_reviewed ? '<span class="shrink-0 text-[10px] font-semibold bg-[#DDF3E4] text-[#308242] px-1.5 py-0.5 rounded">Ditinjau</span>' : ''}
+                                            ${c.is_reviewed ? '<span class="shrink-0 text-[10px] font-semibold bg-[#EAF6EC] border border-[#308242] text-[#308242] px-1.5 py-0.5 rounded">Ditinjau</span>' : ''}
                                         </div>
                                         <p class="text-[11.5px] text-[#181C1F] leading-snug line-clamp-2">
                                             ${escapeHtml(parsed.details)}
@@ -404,9 +404,9 @@ function renderAsprakTeamDetailModal(state) {
                                                 data-action="asprak-open-complaint"
                                                 data-complaint-id="${c.id}"
                                                 aria-label="Lihat Detail Pengaduan"
-                                                class="w-8 h-8 rounded-[5px] bg-white hover:bg-[#EDF5FF] flex items-center justify-center shrink-0 shadow-2xs transition cursor-pointer"
+                                                class="w-8 h-8 rounded-[5px] bg-white hover:bg-[#F3FBF5] border border-[#308242]/40 flex items-center justify-center shrink-0 shadow-2xs transition cursor-pointer"
                                             >
-                                                ${uiIcons.fileText('w-4 h-4 text-[#0773DF]')}
+                                                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
                                             </button>
                                         </div>
                                     </div>
@@ -418,12 +418,12 @@ function renderAsprakTeamDetailModal(state) {
             </div>
 
             <!-- Footer -->
-            <div class="px-5 py-3 border-t border-[#83B9EF]/50 flex items-center justify-between gap-2 shrink-0 bg-white">
+            <div class="px-5 py-3 border-t border-[#B7E1C1] flex items-center justify-between gap-2 shrink-0 bg-white">
                 <button
                     type="button"
                     data-action="asprak-go-project"
                     data-team-id="${team.id}"
-                    class="border border-[#0773DF] text-[#0773DF] hover:bg-[#F0F7FF] font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-3.5 rounded-[4px] transition cursor-pointer"
+                    class="border border-[#308242] text-[#308242] hover:bg-[#F3FBF5] font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-3.5 rounded-[4px] transition cursor-pointer"
                 >
                     Input Proyek
                 </button>
@@ -431,7 +431,7 @@ function renderAsprakTeamDetailModal(state) {
                 <button
                     type="button"
                     data-action="close-modal"
-                    class="bg-[#0773DF] hover:bg-[#0561BF] text-white font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-4 rounded-[4px] inline-flex items-center gap-1.5 transition cursor-pointer"
+                    class="bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-4 rounded-[4px] inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                     ${uiIcons.check('w-3.5 h-3.5 text-white')}
                     <span>Selesai</span>
@@ -1008,8 +1008,9 @@ function renderDosenAssignAsprakModal(state) {
 function renderGreenTeamDetailModal(modal, state) {
     const scope = modal.scope || 'dosen';
     const isDosen = scope === 'dosen';
-    const teams = isDosen ? state.dosen.teams : state.practitioner.teams;
-    const complaints = isDosen ? state.dosen.complaints : state.practitioner.complaints;
+    const isAsprak = scope === 'asprak';
+    const teams = isDosen ? state.dosen.teams : isAsprak ? state.asprak.teams : state.practitioner.teams;
+    const complaints = isDosen ? state.dosen.complaints : isAsprak ? state.asprak.complaints : state.practitioner.complaints;
     const team = (teams || []).find((t) => Number(t.id) === Number(modal.teamId));
     if (!team) return '';
 
@@ -1021,7 +1022,11 @@ function renderGreenTeamDetailModal(modal, state) {
         { code: 'BE', label: 'Back End' },
     ];
     const teamComplaints = (complaints || []).filter((c) => Number(c.team_id) === Number(team.id));
-    const openComplaintAction = isDosen ? 'dosen-open-complaint' : 'practitioner-open-complaint';
+    const openComplaintAction = isDosen
+        ? 'dosen-open-complaint'
+        : isAsprak
+            ? 'asprak-open-complaint'
+            : 'practitioner-open-complaint';
 
     return `
         <div
@@ -1163,8 +1168,9 @@ function renderGreenTeamDetailModal(modal, state) {
 function renderGreenProjectEditModal(modal, state) {
     const scope = modal.scope || 'dosen';
     const isDosen = scope === 'dosen';
-    const form = isDosen ? state.dosen.projectForm : state.practitioner.projectForm;
-    const submitting = isDosen ? state.dosen.projectSubmitting : state.practitioner.projectSubmitting;
+    const isAsprak = scope === 'asprak';
+    const form = isDosen ? state.dosen.projectForm : isAsprak ? state.asprak.projectForm : state.practitioner.projectForm;
+    const submitting = isDosen ? state.dosen.projectSubmitting : isAsprak ? state.asprak.projectSubmitting : state.practitioner.projectSubmitting;
 
     return `
         <div
@@ -1350,6 +1356,18 @@ function renderDosenArchivalModal(state) {
                     >
                         Filter
                     </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                        type="button"
+                        data-action="archival-select-all-btn"
+                        ${list.length === 0 || ar.loading ? 'disabled' : ''}
+                        class="min-h-[34px] px-3.5 border border-[#308242] bg-[#EAF6EC] hover:bg-[#D5EEDC] text-[#308242] font-semibold text-[12px] rounded-[5px] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        ${allSelected ? 'Batal Pilih Semua' : 'Select All'}
+                    </button>
+                    <span class="text-[12px] font-medium text-[#5F7693]">${ar.selectedIds.size} / ${list.length} dipilih</span>
                 </div>
 
                 ${ar.loading ? `

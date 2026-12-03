@@ -52,6 +52,7 @@ export const state = {
         data: null,
         roleCardFlipped: false,
         teamCardFlipped: false,
+        mobileDetailOpen: false,
     },
 
     complaint: {
@@ -82,7 +83,9 @@ export const state = {
         error: '',
         teams: [],
         complaints: [],
+        teamPage: 1,
         selectedTeamId: null,
+        mobileSubpage: null, // null | 'team-detail' | 'project-edit'
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,
@@ -290,6 +293,7 @@ export function resetSessionState() {
     state.myTeam.data = null;
     state.myTeam.roleCardFlipped = false;
     state.myTeam.teamCardFlipped = false;
+    state.myTeam.mobileDetailOpen = false;
     state.complaint.loaded = false;
     state.complaint.teammates = [];
     state.complaint.teammatesError = '';
@@ -311,7 +315,9 @@ export function resetSessionState() {
         error: '',
         teams: [],
         complaints: [],
+        teamPage: 1,
         selectedTeamId: null,
+        mobileSubpage: null,
         detailComplaintLoading: false,
         detailComplaint: null,
         reviewingId: null,

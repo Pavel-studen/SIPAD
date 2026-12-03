@@ -57,7 +57,17 @@ class StudentPortalUiTest extends TestCase
         $this->get('/halaman-tidak-ditemukan-xyz')
             ->assertStatus(404)
             ->assertSee('404 Not found!')
-            ->assertSee('Nothing but dead flowers here....');
+            ->assertSee('Nothing but dead flowers here....')
+            ->assertSee('#0773DF', false)
+            ->assertSee('/assets/logos/logo-blue.svg', false)
+            ->assertSee('/assets/logos/logo-white.svg', false);
+
+        $this->get('/dosen/halaman-tidak-ditemukan')
+            ->assertStatus(404)
+            ->assertSee('404 Not found!')
+            ->assertSee('#308242', false)
+            ->assertSee('/assets/logos/logo-green.svg', false)
+            ->assertSee('/assets/logos/logo-white.svg', false);
 
         $this->getJson('/api/v1/endpoint-yang-tidak-ada')
             ->assertStatus(404)
