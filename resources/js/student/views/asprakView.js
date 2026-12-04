@@ -20,6 +20,7 @@ function renderAsprakMobileTeamDetail(team, complaints) {
     const teamComplaints = (complaints || []).filter(
         (c) => Number(c.team_id) === Number(team.id)
     );
+    const project = team.project || null;
 
     const resolveMemberRoleLabel = (userId) => {
         const matched = members.find((m) => Number(m.user_id) === Number(userId));
@@ -28,7 +29,24 @@ function renderAsprakMobileTeamDetail(team, complaints) {
 
     return `
         <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
-            <h1 class="text-[20px] font-bold text-[#486284]">Anggota kelompok</h1>
+            <h1 class="text-[20px] font-bold text-[#486284]">Detail Kelompok ${escapeHtml(team.id)}</h1>
+
+            <div class="space-y-2">
+                <h2 class="text-[16px] font-bold text-[#486284]">Informasi Proyek</h2>
+                ${project ? `
+                    <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-3.5 space-y-1.5 text-[13px] text-[#181C1F]">
+                        <p class="font-bold text-[#308242]">${escapeHtml(project.project_name || '-')}</p>
+                        <p><span class="font-semibold text-[#486284]">Project Owner:</span> ${escapeHtml(project.owner_display_name || project.owner?.name || '-')}</p>
+                        <p><span class="font-semibold text-[#486284]">Mitra:</span> ${escapeHtml(project.project_associate || '-')}</p>
+                    </div>
+                ` : `
+                    <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-3.5 text-[13px] italic text-[#5F7693]">
+                        Informasi proyek belum tersedia.
+                    </div>
+                `}
+            </div>
+
+            <h2 class="text-[16px] font-bold text-[#486284]">Anggota kelompok</h2>
 
             <div class="space-y-2.5">
                 ${groupedRows.map((section) => `

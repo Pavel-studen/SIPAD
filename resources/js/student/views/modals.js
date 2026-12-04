@@ -372,6 +372,24 @@ function renderAsprakTeamDetailModal(state) {
 
                 <hr class="border-t-2 border-[#308242] my-1.5" />
 
+                <!-- Project Info Section -->
+                <div class="space-y-1.5">
+                    <h3 class="text-[13px] font-bold text-[#486284]">Informasi Proyek</h3>
+                    ${team.project ? `
+                        <div class="border border-[#72C384] bg-[#F3FBF5] rounded-[5px] p-3 space-y-1 text-[12px] text-[#181C1F]">
+                            <p class="font-bold text-[#308242]">${escapeHtml(team.project.project_name || '-')}</p>
+                            <p><span class="font-semibold text-[#486284]">Project Owner:</span> ${escapeHtml(team.project.owner_display_name || team.project.owner?.name || '-')}</p>
+                            <p><span class="font-semibold text-[#486284]">Mitra Proyek:</span> ${escapeHtml(team.project.project_associate || '-')}</p>
+                        </div>
+                    ` : `
+                        <div class="border border-[#72C384] bg-[#F3FBF5] rounded-[5px] p-3 text-[12px] italic text-[#5F7693]">
+                            Informasi proyek belum tersedia.
+                        </div>
+                    `}
+                </div>
+
+                <hr class="border-t border-[#B7E1C1] my-1.5" />
+
                 <!-- Pengaduan Section (Green Theme) -->
                 <div class="space-y-1.5">
                     <h3 class="text-[13px] font-bold text-[#486284]">Pengaduan</h3>
@@ -1285,16 +1303,23 @@ function renderConfirmOverrideModal(modal, state) {
             data-modal-dialog="true"
             role="dialog"
             aria-modal="true"
-            class="w-full max-w-[460px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
+            class="w-full max-w-[480px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
         >
             <div class="mx-auto w-14 h-14 rounded-full bg-[#C5E9CD] flex items-center justify-center">
                 ${uiIcons.exclamationCircle('w-8 h-8 text-[#308242]')}
             </div>
             <div class="space-y-1.5">
                 <h2 class="text-[19px] sm:text-[21px] font-bold text-[#486284]">Konfirmasi Perubahan Peran</h2>
-                <p class="text-[13.5px] text-[#5F7693]">
-                    Apakah Anda yakin ingin mengubah peran mahasiswa <strong>${escapeHtml(modal.studentName || '')}</strong> menjadi <strong>${escapeHtml(modal.roleLabel || '')}</strong>?
+                <p class="text-[13px] text-[#5F7693]">
+                    Periksa ringkasan perubahan final role berikut sebelum menyimpan:
                 </p>
+            </div>
+            <div class="text-left bg-[#F3FBF5] border border-[#8DD99D] rounded-[8px] p-3.5 space-y-1.5 text-[12.5px] text-[#1E293B]">
+                <p><span class="font-semibold text-[#486284]">Mahasiswa:</span> ${escapeHtml(modal.studentName || '-')} (${escapeHtml(modal.studentNim || '-')})</p>
+                <p><span class="font-semibold text-[#486284]">Role Sebelumnya:</span> ${escapeHtml(modal.previousRoleLabel || '-')}</p>
+                <p><span class="font-semibold text-[#486284]">Rekomendasi Sistem:</span> ${escapeHtml(modal.recommendedRoleLabel || '-')}</p>
+                <p><span class="font-semibold text-[#486284]">Skor:</span> ${modal.score !== null && modal.score !== undefined ? `${escapeHtml(String(modal.score))}/100` : '-'}</p>
+                <p><span class="font-semibold text-[#308242]">Role Baru:</span> <strong class="text-[#308242]">${escapeHtml(modal.roleLabel || '-')}</strong></p>
             </div>
             <div class="flex items-center justify-center gap-4 pt-1">
                 <button type="button" data-action="close-modal" class="min-w-[100px] min-h-[40px] px-4 border border-[#8DD99D] text-[#486284] font-semibold text-[13px] rounded-[5px] cursor-pointer">
@@ -1307,6 +1332,76 @@ function renderConfirmOverrideModal(modal, state) {
                     class="min-w-[120px] min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[5px] cursor-pointer disabled:opacity-60"
                 >
                     ${busy ? 'Menyimpan...' : 'Ya, Ubah'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenConfirmLockAllModal(state) {
+    const busy = state.dosen.busyAction === 'lock';
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[460px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
+        >
+            <div class="mx-auto w-14 h-14 rounded-full bg-[#C5E9CD] flex items-center justify-center">
+                ${uiIcons.lockClosed('w-7 h-7 text-[#308242]')}
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="text-[19px] sm:text-[21px] font-bold text-[#486284]">Konfirmasi Kunci Data Mahasiswa</h2>
+                <p class="text-[13.5px] text-[#5F7693]">
+                    Apakah Anda yakin ingin mengunci seluruh data dan evaluasi final role mahasiswa?
+                </p>
+            </div>
+            <div class="flex items-center justify-center gap-4 pt-1">
+                <button type="button" data-action="close-modal" class="min-w-[100px] min-h-[40px] px-4 border border-[#8DD99D] hover:border-[#308242] text-[#486284] font-semibold text-[13px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="dosen-confirm-lock-all"
+                    ${busy ? 'disabled' : ''}
+                    class="min-w-[120px] min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${busy ? 'Memproses...' : 'Ya, Kunci Semua'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderDosenConfirmArchiveModal(modal, state) {
+    const busy = Boolean(state.dosen.archival.saving);
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[460px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 sm:px-8 sm:py-7 text-center space-y-4 animate-modal-in"
+        >
+            <div class="mx-auto w-14 h-14 rounded-full bg-[#C5E9CD] flex items-center justify-center">
+                ${uiIcons.exclamationCircle('w-8 h-8 text-[#308242]')}
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="text-[19px] sm:text-[21px] font-bold text-[#486284]">Konfirmasi Pengarsipan Mahasiswa</h2>
+                <p class="text-[13.5px] text-[#5F7693]">
+                    Apakah Anda yakin ingin mengarsipkan <strong>${escapeHtml(String(modal.count || 0))}</strong> mahasiswa aktif terpilih?
+                </p>
+            </div>
+            <div class="flex items-center justify-center gap-4 pt-1">
+                <button type="button" data-action="close-modal" class="min-w-[100px] min-h-[40px] px-4 border border-[#8DD99D] text-[#486284] font-semibold text-[13px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="dosen-confirm-archive"
+                    ${busy ? 'disabled' : ''}
+                    class="min-w-[120px] min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${busy ? 'Mengarsipkan...' : 'Ya, Arsipkan'}
                 </button>
             </div>
         </div>
@@ -1579,6 +1674,12 @@ export function renderModal(state) {
             break;
         case 'dosen-confirm-autogroup':
             dialogHtml = renderDosenConfirmModal('autogroup', state.dosen.busyAction === 'autogroup');
+            break;
+        case 'dosen-confirm-lock-all':
+            dialogHtml = renderDosenConfirmLockAllModal(state);
+            break;
+        case 'dosen-confirm-archive':
+            dialogHtml = renderDosenConfirmArchiveModal(state.modal, state);
             break;
         case 'dosen-confirm-bypass':
             dialogHtml = renderDosenConfirmModal('bypass', state.dosen.busyAction === 'bypass');

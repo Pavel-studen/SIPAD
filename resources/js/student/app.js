@@ -909,6 +909,18 @@ function validateBeforeSavingProfile() {
         missing.push('Role 1 dan Role 2 tidak boleh sama.');
     }
 
+    const portfolioTrimmed = String(form.portfolio_link || '').trim();
+    if (portfolioTrimmed) {
+        try {
+            const parsedUrl = new URL(portfolioTrimmed);
+            if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+                missing.push('Format link portofolio tidak valid (gunakan awalan http:// atau https://).');
+            }
+        } catch {
+            missing.push('Format link portofolio tidak valid (gunakan awalan http:// atau https://).');
+        }
+    }
+
     if (form.skill_ids.size === 0) {
         missing.push('Pilih minimal satu skillset yang kamu kuasai.');
     }
@@ -2138,18 +2150,41 @@ document.addEventListener('click', async (event) => {
         }
 
         case 'practitioner-save-detail':
-            if (state.practitioner.overrideEnabled && !state.practitioner.detail?.evaluation?.is_locked && state.practitioner.overrideRole1Id) {
+            if (state.practitioner.overrideEnabled && !state.practitioner.detail?.evaluation?.is_locked) {
+                if (!state.practitioner.overrideRole1Id) {
+                    state.modal = {
+                        type: 'green-alert',
+                        title: 'Role Baru Belum Dipilih',
+                        subtitle: 'Pilih role baru terlebih dahulu sebelum menyimpan override.',
+                        buttonLabel: 'Oke',
+                    };
+                    renderApp();
+                    break;
+                }
+                const st = state.practitioner.detail?.student || {};
+                const ev = state.practitioner.detail?.evaluation || {};
+                const prevRole = ev.final_role || st.role_1;
+                const recRole = ev.recommended_role;
                 const r = state.practitioner.roles.find((rl) => Number(rl.id) === Number(state.practitioner.overrideRole1Id));
+                const scoreVal = ev.recommended_score ?? ev.score_role_1;
                 state.modal = {
                     type: 'confirm-override',
                     scope: 'practitioner',
-                    studentName: state.practitioner.detail?.student?.name || '',
+                    studentName: st.name || st.email || '-',
+                    studentNim: st.nim || '-',
+                    previousRoleLabel: prevRole ? roleFullTitle(prevRole.code, prevRole.name) : '-',
+                    recommendedRoleLabel: recRole ? roleFullTitle(recRole.code, recRole.name) : '-',
+                    score: scoreVal !== null && scoreVal !== undefined ? Math.round(Number(scoreVal)) : null,
                     roleLabel: r ? roleFullTitle(r.code, r.name) : 'Peran Terpilih',
                 };
                 renderApp();
             } else {
                 await executePractitionerSaveDetail();
             }
+            break;
+
+        case 'practitioner-save-note':
+            await executePractitionerSaveNote();
             break;
 
         case 'practitioner-confirm-override-save':
@@ -2298,18 +2333,41 @@ document.addEventListener('click', async (event) => {
         }
 
         case 'dosen-save-detail':
-            if (state.dosen.overrideEnabled && !state.dosen.studentDetail?.evaluation?.is_locked && state.dosen.overrideRole1Id) {
+            if (state.dosen.overrideEnabled && !state.dosen.studentDetail?.evaluation?.is_locked) {
+                if (!state.dosen.overrideRole1Id) {
+                    state.modal = {
+                        type: 'green-alert',
+                        title: 'Role Baru Belum Dipilih',
+                        subtitle: 'Pilih role baru terlebih dahulu sebelum menyimpan override.',
+                        buttonLabel: 'Oke',
+                    };
+                    renderApp();
+                    break;
+                }
+                const st = state.dosen.studentDetail?.student || {};
+                const ev = state.dosen.studentDetail?.evaluation || {};
+                const prevRole = ev.final_role || st.role_1;
+                const recRole = ev.recommended_role;
                 const r = state.dosen.roles.find((rl) => Number(rl.id) === Number(state.dosen.overrideRole1Id));
+                const scoreVal = ev.recommended_score ?? ev.score_role_1;
                 state.modal = {
                     type: 'confirm-override',
                     scope: 'dosen',
-                    studentName: state.dosen.studentDetail?.student?.name || '',
+                    studentName: st.name || st.email || '-',
+                    studentNim: st.nim || '-',
+                    previousRoleLabel: prevRole ? roleFullTitle(prevRole.code, prevRole.name) : '-',
+                    recommendedRoleLabel: recRole ? roleFullTitle(recRole.code, recRole.name) : '-',
+                    score: scoreVal !== null && scoreVal !== undefined ? Math.round(Number(scoreVal)) : null,
                     roleLabel: r ? roleFullTitle(r.code, r.name) : 'Peran Terpilih',
                 };
                 renderApp();
             } else {
                 await executeDosenSaveStudentDetail();
             }
+            break;
+
+        case 'dosen-save-note':
+            await executeDosenSaveNote();
             break;
 
         case 'dosen-confirm-override-save':
@@ -2366,7 +2424,17 @@ document.addEventListener('click', async (event) => {
             break;
 
         case 'dosen-toggle-lock-all':
-            await executeDosenLockAll(actionEl.dataset.mode === 'lock');
+            if (actionEl.dataset.mode === 'lock') {
+                state.modal = { type: 'dosen-confirm-lock-all' };
+                renderApp();
+            } else {
+                await executeDosenLockAll(false);
+            }
+            break;
+
+        case 'dosen-confirm-lock-all':
+            state.modal = null;
+            await executeDosenLockAll(true);
             break;
 
         case 'dosen-open-autogroup-confirm':
@@ -2561,7 +2629,16 @@ document.addEventListener('click', async (event) => {
             break;
         }
 
-        case 'archival-submit':
+        case 'archival-submit': {
+            const count = state.dosen.archival.selectedIds.size;
+            if (count === 0) break;
+            state.modal = { type: 'dosen-confirm-archive', count };
+            renderApp();
+            break;
+        }
+
+        case 'dosen-confirm-archive':
+            state.modal = null;
             await executeDosenArchiveSelected();
             break;
 
@@ -2794,12 +2871,14 @@ async function executeSaveAsprakProject() {
     const missing = [];
     if (!team_id) missing.push('Pilih kelompok bimbingan terlebih dahulu.');
     if (!String(project_name || '').trim()) missing.push('1. Nama Proyek wajib diisi.');
+    if (!String(project_owner_name || '').trim()) missing.push('2. Project Owner (PO) wajib diisi.');
+    if (!String(project_associate || '').trim()) missing.push('3. Nama Mitra Proyek wajib diisi.');
 
     if (missing.length > 0) {
         state.modal = {
             type: 'green-alert',
             title: 'Data Proyek Belum Lengkap',
-            subtitle: 'Mohon lengkapi informasi proyek terlebih dahulu.',
+            subtitle: 'Mohon lengkapi nama proyek, Project Owner, dan mitra proyek terlebih dahulu.',
             details: missing,
             buttonLabel: 'Oke',
         };
@@ -2961,6 +3040,48 @@ async function executePractitionerSaveDetail() {
     }
 }
 
+async function executePractitionerSaveNote() {
+    const p = state.practitioner;
+    const userId = p.selectedUserId;
+    if (!userId || !p.detail) return;
+
+    const note = String(p.noteDraft || '').trim();
+    if (!note) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Catatan Evaluasi Kosong',
+            subtitle: 'Catatan evaluasi tidak boleh kosong. Silakan tuliskan catatan sebelum menyimpan.',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
+
+    p.saving = true;
+    renderApp();
+    try {
+        await updateEvaluationNote(userId, note);
+        await loadPractitionerData(true, true);
+        await loadPractitionerStudentDetail(userId);
+        state.modal = {
+            type: 'green-alert',
+            title: 'Catatan Evaluasi Tersimpan',
+            subtitle: 'Catatan evaluasi mahasiswa berhasil disimpan dan dapat dilihat oleh Dosen Pengampu.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menyimpan Catatan',
+            subtitle: formatApiError(error, 'Tidak dapat menyimpan catatan evaluasi.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        p.saving = false;
+        renderApp();
+    }
+}
+
 async function executePractitionerResetRole() {
     const p = state.practitioner;
     const userId = p.selectedUserId;
@@ -3026,6 +3147,48 @@ async function executeDosenSaveStudentDetail() {
             type: 'green-alert',
             title: 'Gagal Menyimpan Evaluasi',
             subtitle: formatApiError(error, 'Tidak dapat menyimpan evaluasi mahasiswa.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        d.studentSaving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenSaveNote() {
+    const d = state.dosen;
+    const userId = d.selectedStudentId;
+    if (!userId || !d.studentDetail) return;
+
+    const note = String(d.noteDraft || '').trim();
+    if (!note) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Catatan Evaluasi Kosong',
+            subtitle: 'Catatan evaluasi tidak boleh kosong. Silakan tuliskan catatan sebelum menyimpan.',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
+
+    d.studentSaving = true;
+    renderApp();
+    try {
+        await updateEvaluationNote(userId, note);
+        await loadDosenData(true);
+        await loadDosenStudentDetail(userId);
+        state.modal = {
+            type: 'green-alert',
+            title: 'Catatan Evaluasi Tersimpan',
+            subtitle: 'Catatan evaluasi mahasiswa berhasil disimpan.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menyimpan Catatan',
+            subtitle: formatApiError(error, 'Tidak dapat menyimpan catatan evaluasi.'),
             buttonLabel: 'Oke',
         };
     } finally {
@@ -3126,11 +3289,18 @@ async function executeSaveGreenProject(scope) {
     const form = isDosen ? state.dosen.projectForm : state.practitioner.projectForm;
     const { team_id, project_name, project_owner_name, project_associate } = form;
 
-    if (!team_id || !String(project_name || '').trim()) {
+    const missing = [];
+    if (!team_id) missing.push('Pilih kelompok terlebih dahulu.');
+    if (!String(project_name || '').trim()) missing.push('1. Nama Proyek wajib diisi.');
+    if (!String(project_owner_name || '').trim()) missing.push('2. Project Owner (PO) wajib diisi.');
+    if (!String(project_associate || '').trim()) missing.push('3. Nama Mitra Proyek wajib diisi.');
+
+    if (missing.length > 0) {
         state.modal = {
             type: 'green-alert',
             title: 'Data Proyek Belum Lengkap',
-            subtitle: 'Pilih kelompok dan masukkan 1. Nama Proyek terlebih dahulu.',
+            subtitle: 'Mohon lengkapi nama proyek, Project Owner, dan mitra proyek terlebih dahulu.',
+            details: missing,
             buttonLabel: 'Oke',
         };
         renderApp();
@@ -3502,25 +3672,10 @@ function addDosenBypassMemberFromQuery() {
         return;
     }
 
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
-        if (!state.dosen.bypassForm.members.some((m) => String(m.email || '').toLowerCase() === q)) {
-            state.dosen.bypassForm.members.push({
-                user_id: null,
-                name: raw,
-                email: q,
-                nim: '',
-                roleLabel: 'Jalur Khusus',
-            });
-        }
-        state.dosen.bypassForm.memberQuery = '';
-        renderApp();
-        return;
-    }
-
     state.modal = {
         type: 'green-alert',
         title: 'Mahasiswa Tidak Ditemukan',
-        subtitle: 'Pilih mahasiswa dari saran pencarian atau masukkan email UGM yang valid.',
+        subtitle: 'Data mahasiswa tidak ditemukan pada daftar aktif. Pilih mahasiswa dari saran pencarian.',
         buttonLabel: 'Oke',
     };
     renderApp();
@@ -3627,6 +3782,7 @@ async function executeDosenArchiveSelected() {
     try {
         const res = await archiveStudents(ids);
         await loadDosenData(true);
+        await loadDosenArchivableStudents();
         state.modal = {
             type: 'green-alert',
             title: 'Pengarsipan Berhasil',

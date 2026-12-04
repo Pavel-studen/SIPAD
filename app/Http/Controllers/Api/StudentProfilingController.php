@@ -96,7 +96,7 @@ class StudentProfilingController extends Controller
             'role_2_id' => ['nullable', 'integer', 'exists:roles,id'],
             'skill_ids' => ['nullable', 'array'],
             'skill_ids.*' => ['integer', 'exists:skills,id'],
-            'portfolio_link' => ['nullable', 'string', 'max:500'],
+            'portfolio_link' => ['nullable', 'url:http,https', 'max:500'],
         ], [
             'name.max' => 'Nama lengkap maksimal 128 karakter.',
             'nim.required' => 'NIM mahasiswa wajib diisi.',
@@ -104,6 +104,7 @@ class StudentProfilingController extends Controller
             'role_1_id.exists' => 'Pilihan role ke-1 tidak valid.',
             'role_2_id.exists' => 'Pilihan role ke-2 tidak valid.',
             'skill_ids.*.exists' => 'Skill yang dipilih tidak valid.',
+            'portfolio_link.url' => 'Format link portofolio tidak valid. Gunakan URL yang diawali http:// atau https://.',
         ]);
 
         // 3. Anti-duplicate validation: role_1_id != role_2_id
@@ -122,7 +123,15 @@ class StudentProfilingController extends Controller
         $isBypass = (bool) ($existingProfile?->is_bypass ?? false);
 
         if ($isBypass) {
-            // Force role_2_id = null for bypass students
+            if ($request->filled('role_2_id')) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Anggota tim eksklusif hanya dapat memiliki satu pilihan role.',
+                    'errors' => [
+                        'role_2_id' => ['Anggota tim eksklusif hanya dapat memiliki satu pilihan role.'],
+                    ],
+                ], 422);
+            }
             $role2Id = null;
         } else {
             $allSettings = AppSetting::all()->pluck('value', 'key')->toArray();

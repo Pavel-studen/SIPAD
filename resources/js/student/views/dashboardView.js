@@ -1,5 +1,68 @@
 import { flower8Petal, roleIcon } from '../icons.js';
-import { escapeHtml, normalizeRoleCode, roleTableLabel } from '../utils.js';
+import { escapeHtml, normalizeRoleCode, roleDisplayTag, roleTableLabel } from '../utils.js';
+
+function renderDashboardSummaryCards(state, data, hasTeam) {
+    const profilingConfig = state.profiling?.config || {};
+    const profilingForm = state.profiling?.form || {};
+    const isProfilingDone = Boolean(profilingForm.role_1_id || data?.final_role);
+    const isLocked = Boolean(profilingConfig.is_locked);
+    const profilingStatusLabel = isProfilingDone
+        ? (isLocked ? 'Sudah Diisi (Terkunci)' : 'Sudah Diisi')
+        : 'Belum Diisi';
+
+    const finalRoleLabel = data?.final_role
+        ? roleDisplayTag(data.final_role.code, data.final_role.name)
+        : 'Belum Tersedia';
+
+    const team = data?.team || null;
+    const teamLabel = hasTeam ? `Kelompok ${escapeHtml(team?.id ?? '-')}` : 'Belum Terbentuk';
+    const project = team?.project || null;
+
+    return `
+        <div class="w-full max-w-[580px] grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-5">
+            <div class="border border-[#83B9EF] bg-white rounded-[6px] px-3.5 py-2.5">
+                <p class="text-[11px] font-semibold text-[#5F7693]">Status Profiling</p>
+                <p class="text-[13px] font-bold ${isProfilingDone ? 'text-[#308242]' : 'text-amber-600'} mt-0.5">
+                    ${escapeHtml(profilingStatusLabel)}
+                </p>
+            </div>
+            <div class="border border-[#83B9EF] bg-white rounded-[6px] px-3.5 py-2.5">
+                <p class="text-[11px] font-semibold text-[#5F7693]">Final Role</p>
+                <p class="text-[13px] font-bold text-[#0773DF] mt-0.5 truncate">
+                    ${escapeHtml(finalRoleLabel)}
+                </p>
+            </div>
+            <div class="border border-[#83B9EF] bg-white rounded-[6px] px-3.5 py-2.5">
+                <p class="text-[11px] font-semibold text-[#5F7693]">Kelompok PAD</p>
+                <p class="text-[13px] font-bold text-[#486284] mt-0.5 truncate">
+                    ${teamLabel}
+                </p>
+            </div>
+        </div>
+        ${hasTeam ? `
+            <div class="w-full max-w-[580px] border border-[#83B9EF] bg-[#F4F9FF] rounded-[6px] px-4 py-3 mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 space-y-0.5">
+                    <p class="text-[11px] font-semibold text-[#5F7693]">Informasi Proyek</p>
+                    <p class="text-[13px] font-bold text-[#181C1F] truncate">
+                        ${escapeHtml(project?.name || 'Proyek PAD Belum Ditentukan')}
+                    </p>
+                    ${project ? `
+                        <p class="text-[11.5px] text-[#486284] truncate">
+                            PO: ${escapeHtml(project.owner_display_name || project.owner?.name || '-')} • Mitra: ${escapeHtml(project.associate || 'Internal / Program Studi')}
+                        </p>
+                    ` : ''}
+                </div>
+                <button
+                    type="button"
+                    data-action="open-team-detail-direct"
+                    class="px-3 py-1.5 rounded-[5px] bg-[#0773DF] hover:bg-[#0561BF] text-white text-[12px] font-semibold cursor-pointer shrink-0"
+                >
+                    Detail Kelompok
+                </button>
+            </div>
+        ` : ''}
+    `;
+}
 
 export function renderDashboardView(state) {
     const { loading, loaded, error, data } = state.myTeam;
@@ -28,6 +91,16 @@ export function renderDashboardView(state) {
     const members = Array.isArray(data?.team?.members) ? data.team.members : [];
     const studentName = state.user?.name || 'Mahasiswa';
     const teamId = data?.team?.id;
+    const profilingForm = state.profiling?.form || {};
+    const isProfilingDone = Boolean(profilingForm.role_1_id || data?.final_role);
+    const isLocked = Boolean(state.profiling?.config?.is_locked);
+    const profilingStatusLabel = isProfilingDone
+        ? (isLocked ? 'Sudah Diisi (Terkunci)' : 'Sudah Diisi')
+        : 'Belum Diisi';
+    const finalRoleLabel = data?.final_role
+        ? roleDisplayTag(data.final_role.code, data.final_role.name)
+        : 'Belum Tersedia';
+    const project = data?.team?.project || null;
 
     // Mobile role cards matching UI_MOBILE/UI_MAHASISWA/Dashboard Mahasiswa.png
     const mobileRoleSections = [
@@ -64,6 +137,30 @@ export function renderDashboardView(state) {
                     }
                 </p>
             </div>
+
+            <!-- Mobile Profiling & Project Summary -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="border border-[#83B9EF] bg-white rounded-[10px] p-3">
+                    <p class="text-[11px] font-medium text-[#5F7693]">Status Profiling</p>
+                    <p class="text-[13px] font-bold ${isProfilingDone ? 'text-[#308242]' : 'text-amber-600'} mt-0.5">
+                        ${escapeHtml(profilingStatusLabel)}
+                    </p>
+                </div>
+                <div class="border border-[#83B9EF] bg-white rounded-[10px] p-3">
+                    <p class="text-[11px] font-medium text-[#5F7693]">Final Role</p>
+                    <p class="text-[13px] font-bold text-[#0773DF] mt-0.5 truncate">
+                        ${escapeHtml(finalRoleLabel)}
+                    </p>
+                </div>
+            </div>
+            ${hasTeam && project ? `
+                <div class="border border-[#83B9EF] bg-[#F4F9FF] rounded-[10px] p-3.5 space-y-1">
+                    <p class="text-[11px] font-semibold text-[#5F7693]">Informasi Proyek</p>
+                    <p class="text-[13.5px] font-bold text-[#181C1F]">${escapeHtml(project.name || '-')}</p>
+                    <p class="text-[12px] text-[#486284]">PO: ${escapeHtml(project.owner_display_name || project.owner?.name || '-')}</p>
+                    <p class="text-[12px] text-[#486284]">Mitra: ${escapeHtml(project.associate || 'Internal / Program Studi')}</p>
+                </div>
+            ` : ''}
 
             <!-- Role Member Cards -->
             <div class="space-y-3">
@@ -130,11 +227,13 @@ export function renderDashboardView(state) {
     if (!hasTeam) {
         const desktopEmpty = `
             <div class="hidden sm:flex w-full max-w-[660px] mx-auto relative z-10 flex-col items-center">
-                <div class="w-full max-w-[560px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-7">
+                <div class="w-full max-w-[560px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-5">
                     <h1 class="text-[28px] font-bold text-[#486284] leading-tight">
                         Hai! Hari ini mau lakuin apa?
                     </h1>
                 </div>
+
+                ${renderDashboardSummaryCards(state, data, false)}
 
                 <div class="w-full max-w-[560px] shadow-2xs">
                     <div class="border border-[#83B9EF] border-b-0 bg-white py-3 px-4 text-center">
@@ -170,11 +269,13 @@ export function renderDashboardView(state) {
     // Branch A Desktop: Sudah punya Tim PAD
     const desktopPopulated = `
         <div class="hidden sm:flex w-full max-w-[680px] mx-auto relative z-10 flex-col items-center">
-            <div class="w-full max-w-[660px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-7">
+            <div class="w-full max-w-[660px] border border-[#83B9EF] bg-white px-6 py-3 text-center mb-5">
                 <h1 class="text-[26px] font-bold text-[#486284] leading-tight">
                     Hai! ${escapeHtml(studentName)}, Hari ini mau ngapain?
                 </h1>
             </div>
+
+            ${renderDashboardSummaryCards(state, data, true)}
 
             <div class="w-full max-w-[580px] shadow-2xs">
                 <div class="border border-[#83B9EF] border-b-0 bg-white py-3 px-4 text-center">

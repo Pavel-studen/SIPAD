@@ -43,7 +43,7 @@ function countRoleQuotaTables(evaluations = []) {
         groups.FE.rows.length,
         groups.BE.rows.length
     );
-    const effectiveQuota = minBalanced > 0 ? minBalanced : 2;
+    const effectiveQuota = minBalanced;
 
     return { groups, effectiveQuota };
 }
@@ -309,8 +309,8 @@ function renderControlTab(state) {
     const lockedCount = evals.filter((e) => e.is_locked).length;
     const allLocked = totalKrs > 0 && lockedCount === totalKrs;
 
-    const regTimeline = settings.registration_timeline || '1 Agustus 2026 - 28 Agustus 2026';
-    const releaseTimeline = allSettings.team_release_date || '6 September 2026';
+    const regTimeline = settings.registration_timeline || 'Belum diatur';
+    const releaseTimeline = allSettings.team_release_date || 'Belum diatur';
     const isRole2Req = Boolean(settings.is_role_2_required);
 
     const { groups, effectiveQuota } = countRoleQuotaTables(evals);
@@ -321,7 +321,8 @@ function renderControlTab(state) {
         regularLockedEvals.filter((e) => e.final_role?.code === 'FE').length,
         regularLockedEvals.filter((e) => e.final_role?.code === 'BE').length
     );
-    const canAutoGroup = minLockedPerRole >= 1 && !hasLockedRegularTeams;
+    const unlockedRegCount = evals.filter((e) => !e.is_bypass && !e.is_locked).length;
+    const canAutoGroup = minLockedPerRole >= 1 && !hasLockedRegularTeams && unlockedRegCount === 0;
 
     let statusPillHtml = '';
     if (internalTeams.length > 0) {
@@ -339,7 +340,6 @@ function renderControlTab(state) {
             </span>
         `;
     } else {
-        const unlockedRegCount = evals.filter((e) => !e.is_bypass && !e.is_locked).length;
         statusPillHtml = `
             <span class="bg-rose-100 text-rose-700 font-bold text-[11px] px-2.5 py-0.5 rounded-[4px]">Belum Siap</span>
             <span class="font-semibold text-[#486284] text-[13px]">

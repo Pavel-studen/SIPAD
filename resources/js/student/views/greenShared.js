@@ -146,7 +146,9 @@ function renderDetailPanelBody({
 
     const student = detail.student || {};
     const evalData = detail.evaluation || {};
-    const score = Math.round(Number(evalData.recommended_score ?? evalData.score_role_1 ?? 0));
+    const hasEvaluation = evalData.recommended_score !== null && evalData.recommended_score !== undefined
+        || evalData.score_role_1 !== null && evalData.score_role_1 !== undefined;
+    const score = hasEvaluation ? Math.round(Number(evalData.recommended_score ?? evalData.score_role_1 ?? 0)) : null;
     const role1 = evalData.final_role || student.role_1;
     const role2 = student.role_2;
     const isLocked = Boolean(evalData.is_locked);
@@ -229,6 +231,11 @@ function renderDetailPanelBody({
 
             <div class="space-y-2">
                 <p class="text-[11px] font-bold uppercase tracking-wider text-[#486284]">ROLE & SKOR</p>
+                ${!hasEvaluation ? `
+                    <div class="border border-amber-200 bg-amber-50 text-amber-800 rounded-[6px] px-3 py-2 text-[12px] font-medium">
+                        Data profiling mahasiswa belum lengkap atau belum tersedia untuk perhitungan rekomendasi.
+                    </div>
+                ` : ''}
                 ${mobileFullPage ? `
                     <div class="border border-[#B7E1C1] rounded-[8px] p-3.5 space-y-3 bg-white">
                         <div class="grid grid-cols-2 gap-3">
@@ -242,17 +249,17 @@ function renderDetailPanelBody({
                             </div>
                         </div>
                         <div class="bg-[#308242] text-white rounded-[6px] py-2.5 text-center">
-                            <span class="text-[20px] font-bold tabular-nums">${score}</span><span class="text-[13px] opacity-90">/100</span>
+                            ${score !== null ? `<span class="text-[20px] font-bold tabular-nums">${score}</span><span class="text-[13px] opacity-90">/100</span>` : '<span class="text-[13px] font-semibold">Belum Tersedia</span>'}
                         </div>
                     </div>
                 ` : `
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            ${role1 ? `<span class="bg-[#C5E9CD] text-[#14532D] font-semibold text-[11.5px] px-2.5 py-1 rounded-[4px]">${escapeHtml(roleFullTitle(role1.code, role1.name))}</span>` : '<span class="text-[12px] text-[#94A3B8]">Belum Pilih</span>'}
+                            ${role1 ? `<span class="bg-[#C5E9CD] text-[#14532D] font-semibold text-[11.5px] px-2.5 py-1 rounded-[4px]">${escapeHtml(roleFullTitle(role1.code, role1.name))}</span>` : '<span class="text-[12px] text-[#94A3B8]">Belum Tersedia</span>'}
                             ${role2 ? `<span class="bg-[#D9F1DF] text-[#166534] font-medium text-[11.5px] px-2.5 py-1 rounded-[4px]">${escapeHtml(roleFullTitle(role2.code, role2.name))}</span>` : ''}
                         </div>
                         <div class="bg-[#308242] text-white rounded-[6px] px-3 py-2 text-center shrink-0 tabular-nums">
-                            <span class="text-[17px] font-bold leading-none">${score}</span><span class="text-[11px] opacity-85">/100</span>
+                            ${score !== null ? `<span class="text-[17px] font-bold leading-none">${score}</span><span class="text-[11px] opacity-85">/100</span>` : '<span class="text-[11px] font-semibold">-</span>'}
                         </div>
                     </div>
                 `}
@@ -307,7 +314,7 @@ function renderDetailPanelBody({
                 </div>
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
                 <label for="${scope}-note-input" class="block text-[11px] font-bold uppercase tracking-wider text-[#486284]">
                     CATATAN EVALUASI
                 </label>
@@ -318,6 +325,14 @@ function renderDetailPanelBody({
                     placeholder="Tambahkan catatan rekomendasi / hasil tinjauan portofolio..."
                     class="w-full px-3 py-2 text-[16px] sm:text-[12.5px] border border-[#B7E1C1] focus:border-[#308242] rounded-[6px] sm:rounded-[4px] text-[#1E293B] focus:outline-none resize-none"
                 >${escapeHtml(noteDraft || '')}</textarea>
+                <button
+                    type="button"
+                    data-action="${scope}-save-note"
+                    ${saving ? 'disabled' : ''}
+                    class="w-full min-h-[36px] border border-[#308242] bg-[#EAF6EC] hover:bg-[#D5EEDC] text-[#308242] font-semibold text-[12px] rounded-[6px] sm:rounded-[4px] transition cursor-pointer disabled:opacity-60"
+                >
+                    Simpan Catatan Evaluasi
+                </button>
             </div>
 
             <button
@@ -376,7 +391,11 @@ export function renderGreenStudentDirectory({
     const desktopRows = rows.length > 0
         ? rows.map((row) => {
             const isSelected = Number(selectedUserId) === Number(row.user_id);
-            const score = Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0));
+            const hasRowEval = (row.recommended_score !== null && row.recommended_score !== undefined)
+                || (row.score_role_1 !== null && row.score_role_1 !== undefined);
+            const scoreDisplay = hasRowEval
+                ? `<span class="font-bold text-[#308242]">${Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0))}</span><span class="text-[#64748B]">/100</span>`
+                : '<span class="text-[#94A3B8] italic">-</span>';
             const role1Label = row.final_role ? shortRoleName(row.final_role) : (row.role_1 ? shortRoleName(row.role_1) : '-');
             const role2Label = row.role_2 ? shortRoleName(row.role_2) : '-';
             const evalStatus = resolveEvaluationStatus(row);
@@ -394,7 +413,7 @@ export function renderGreenStudentDirectory({
                     <td class="py-2.5 px-2.5 text-[12px] font-semibold text-[#1E293B]">${escapeHtml(row.name || row.email || '-')}</td>
                     <td class="py-2.5 px-2 text-[11.5px] text-[#475569]">${escapeHtml(role1Label)}</td>
                     <td class="py-2.5 px-2 text-[11.5px] text-[#475569]">${escapeHtml(role2Label)}</td>
-                    <td class="py-2.5 px-2 text-[11.5px] tabular-nums whitespace-nowrap"><span class="font-bold text-[#308242]">${score}</span><span class="text-[#64748B]">/100</span></td>
+                    <td class="py-2.5 px-2 text-[11.5px] tabular-nums whitespace-nowrap">${scoreDisplay}</td>
                     <td class="py-2.5 px-2">${statusHtml}</td>
                     <td class="py-2 px-2.5 whitespace-nowrap">
                         <button
@@ -703,10 +722,9 @@ export function renderGreenComplaintsList(complaints = [], loading = false, deta
         }).join('')
         : `
             <tr class="bg-white">
-                <td class="py-4 px-4 text-[13px] text-[#64748B]">-</td>
-                <td class="py-4 px-4 text-[13px] text-[#64748B] text-center">-</td>
-                <td class="py-4 px-4 text-[13px] text-[#64748B] text-center">-</td>
-                <td class="py-4 px-4"></td>
+                <td colspan="4" class="py-8 px-4 text-center text-[13px] text-[#64748B]">
+                    Belum terdapat pengaduan yang dapat diakses.
+                </td>
             </tr>
         `;
 
@@ -743,10 +761,8 @@ export function renderGreenComplaintsList(complaints = [], loading = false, deta
             `;
         }).join('')
         : `
-            <div class="bg-[#EAF6EC] rounded-[10px] p-4 space-y-2 text-[13px] text-[#486284]">
-                <p>NIM : -</p>
-                <p>Nama Mahasiswa : -</p>
-                <p>Alasan : -</p>
+            <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-5 text-center text-[13px] text-[#486284]">
+                Belum terdapat pengaduan yang dapat diakses.
             </div>
         `;
 
@@ -861,16 +877,20 @@ export function renderGreenComplaintDetail(complaint, loading = false, opts = {}
 
                 <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[4px] px-3.5 py-2 flex flex-wrap items-center gap-2.5">
                     ${uiIcons.fileDoc('w-4 h-4 text-[#14532D] shrink-0')}
-                    <button
-                        type="button"
-                        data-action="staff-download-evidence"
-                        data-complaint-id="${complaint.id}"
-                        data-filename="${escapeHtml(evidenceName)}"
-                        class="inline-flex items-center gap-1.5 bg-white hover:bg-[#F3FBF5] border border-[#8DD99D] rounded-full px-3 py-1 text-[12px] font-medium text-[#1E293B] shadow-2xs transition cursor-pointer max-w-full"
-                    >
-                        ${uiIcons.downloadTray('w-3.5 h-3.5 text-[#308242] shrink-0')}
-                        <span class="truncate max-w-[240px]">${escapeHtml(evidenceName)}</span>
-                    </button>
+                    ${complaint.evidence_exists === false ? `
+                        <span class="text-[12px] font-medium text-rose-700">Berkas bukti pendukung tidak tersedia.</span>
+                    ` : `
+                        <button
+                            type="button"
+                            data-action="staff-download-evidence"
+                            data-complaint-id="${complaint.id}"
+                            data-filename="${escapeHtml(evidenceName)}"
+                            class="inline-flex items-center gap-1.5 bg-white hover:bg-[#F3FBF5] border border-[#8DD99D] rounded-full px-3 py-1 text-[12px] font-medium text-[#1E293B] shadow-2xs transition cursor-pointer max-w-full"
+                        >
+                            ${uiIcons.downloadTray('w-3.5 h-3.5 text-[#308242] shrink-0')}
+                            <span class="truncate max-w-[240px]">${escapeHtml(evidenceName)}</span>
+                        </button>
+                    `}
                 </div>
 
                 <div class="border border-[#72C384] rounded-[4px] overflow-hidden">
@@ -943,19 +963,25 @@ export function renderGreenComplaintDetail(complaint, loading = false, opts = {}
 
             <div class="space-y-2">
                 <p class="text-[12.5px] font-semibold text-[#486284]">File Bukti</p>
-                <button
-                    type="button"
-                    data-action="staff-download-evidence"
-                    data-complaint-id="${complaint.id}"
-                    data-filename="${escapeHtml(evidenceName)}"
-                    class="w-full bg-[#BFE6C8] active:bg-[#AEDBB8] rounded-[8px] px-3.5 py-3 flex items-center justify-between gap-2 text-[13px] font-medium text-[#486284] cursor-pointer"
-                >
-                    <span class="inline-flex items-center gap-2.5 min-w-0">
-                        ${uiIcons.fileDoc('w-4 h-4 text-[#308242] shrink-0')}
-                        <span class="truncate">${escapeHtml(evidenceName)}</span>
-                    </span>
-                    ${uiIcons.downloadTray('w-4 h-4 text-[#308242] shrink-0')}
-                </button>
+                ${complaint.evidence_exists === false ? `
+                    <div class="bg-rose-50 border border-rose-200 rounded-[8px] px-3.5 py-3 text-[12.5px] font-medium text-rose-700">
+                        Berkas bukti pendukung tidak tersedia.
+                    </div>
+                ` : `
+                    <button
+                        type="button"
+                        data-action="staff-download-evidence"
+                        data-complaint-id="${complaint.id}"
+                        data-filename="${escapeHtml(evidenceName)}"
+                        class="w-full bg-[#BFE6C8] active:bg-[#AEDBB8] rounded-[8px] px-3.5 py-3 flex items-center justify-between gap-2 text-[13px] font-medium text-[#486284] cursor-pointer"
+                    >
+                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                            ${uiIcons.fileDoc('w-4 h-4 text-[#308242] shrink-0')}
+                            <span class="truncate">${escapeHtml(evidenceName)}</span>
+                        </span>
+                        ${uiIcons.downloadTray('w-4 h-4 text-[#308242] shrink-0')}
+                    </button>
+                `}
             </div>
 
             <div class="space-y-1.5">
@@ -1036,9 +1062,12 @@ export function renderGreenTeamResults({
             const asprakName = t.supervisor?.name || t.supervisor?.email || '-';
             const projectName = t.project?.project_name || '-';
             const poName = t.project?.owner_display_name || t.project?.owner?.name || '-';
+            const incompleteBadge = t.team_type === 'internal' && t.is_complete === false
+                ? '<span class="ml-1.5 inline-block text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-300 px-1.5 py-0.5 rounded">Komposisi Belum Lengkap</span>'
+                : '';
             return `
                 <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-[#F8FCFA]'} border-b border-[#E2F3E7] last:border-b-0 hover:bg-[#EEF9F1] transition">
-                    <td class="py-2.5 px-3 text-[12px] font-medium text-[#334155] tabular-nums whitespace-nowrap">${t.id}</td>
+                    <td class="py-2.5 px-3 text-[12px] font-medium text-[#334155] tabular-nums whitespace-nowrap">${t.id}${incompleteBadge}</td>
                     <td class="py-2.5 px-3 text-[12px] text-[#334155]">${escapeHtml(asprakName)}</td>
                     <td class="py-2.5 px-3 text-[12px] text-[#1E293B] font-medium">${escapeHtml(projectName)}</td>
                     <td class="py-2.5 px-3 text-[12px] text-[#475569]">${escapeHtml(poName)}</td>
@@ -1058,11 +1087,9 @@ export function renderGreenTeamResults({
         }).join('')
         : `
             <tr class="bg-white">
-                <td class="py-4 px-3 text-[12px] text-[#64748B]">-</td>
-                <td class="py-4 px-3 text-[12px] text-[#64748B]">-</td>
-                <td class="py-4 px-3 text-[12px] text-[#64748B]">-</td>
-                <td class="py-4 px-3 text-[12px] text-[#64748B]">-</td>
-                <td class="py-4 px-3"></td>
+                <td colspan="5" class="py-8 px-3 text-center text-[13px] text-[#64748B]">
+                    Belum ada hasil pengacakan kelompok yang tersedia.
+                </td>
             </tr>
         `;
 

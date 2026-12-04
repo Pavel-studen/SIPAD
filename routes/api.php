@@ -164,6 +164,12 @@ $registerRoutes = function () {
             ->middleware('role:lecturer,admin')
             ->name('assistants');
 
+        // 4b. Menampilkan detail satu kelompok beserta anggota dan proyeknya (Dosen, Praktisi, Asprak)
+        Route::get('/{teamId}', [TeamController::class, 'show'])
+            ->whereNumber('teamId')
+            ->middleware('role:lecturer,practitioner,assistant,admin')
+            ->name('show');
+
         // 5. Menetapkan Asisten Praktikum (supervisor) ke kelompok tertentu (Dosen)
         Route::patch('/{teamId}/supervisor', [TeamController::class, 'assignSupervisor'])
             ->middleware('role:lecturer,admin')

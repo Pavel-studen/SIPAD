@@ -115,21 +115,37 @@ class StudentArchivalController extends Controller
             'user_ids.*.exists' => 'Salah satu ID mahasiswa yang dipilih tidak ditemukan.',
         ]);
 
-        $userIds = $validated['user_ids'];
+        $userIds = array_values(array_unique($validated['user_ids']));
 
         try {
-            $affected = DB::transaction(function () use ($userIds) {
+            $result = DB::transaction(function () use ($userIds) {
+                $matchingCount = User::whereIn('id', $userIds)
+                    ->where('user_role', UserRole::Student->value)
+                    ->where('status', 'active')
+                    ->count();
+
+                if ($matchingCount === 0 || $matchingCount !== count($userIds)) {
+                    return null;
+                }
+
                 return User::whereIn('id', $userIds)
                     ->where('user_role', UserRole::Student->value)
                     ->where('status', 'active')
                     ->update(['status' => 'archived']);
             });
 
+            if ($result === null) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Data mahasiswa aktif yang dipilih tidak ditemukan atau sudah diarsipkan.',
+                ], 422);
+            }
+
             return response()->json([
                 'status' => 'success',
-                'message' => "Sebanyak {$affected} akun mahasiswa berhasil diarsipkan.",
+                'message' => "Sebanyak {$result} akun mahasiswa berhasil diarsipkan.",
                 'data' => [
-                    'archived_count' => $affected,
+                    'archived_count' => $result,
                     'archived_user_ids' => $userIds,
                 ],
             ]);
