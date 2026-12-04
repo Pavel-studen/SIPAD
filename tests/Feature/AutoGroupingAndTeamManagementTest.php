@@ -90,7 +90,11 @@ class AutoGroupingAndTeamManagementTest extends TestCase
 
         // Can read and update project details
         $this->getJson('/api/teams')->assertStatus(200);
-        $this->postJson("/api/teams/{$team->id}/project", ['project_name' => 'Project Praktisi'])->assertStatus(200);
+        $this->postJson("/api/teams/{$team->id}/project", [
+            'project_name' => 'Project Praktisi',
+            'project_owner_name' => 'Ir. Praktisi',
+            'project_associate' => 'PT Mitra Praktisi',
+        ])->assertStatus(200);
 
         // Cannot group/reset/assign supervisor
         $this->postJson('/api/teams/auto-group')->assertStatus(403);
@@ -315,6 +319,7 @@ class AutoGroupingAndTeamManagementTest extends TestCase
 
         $response = $this->postJson("/api/teams/{$team->id}/project", [
             'project_name' => 'Sistem Rekomendasi PAD',
+            'project_owner' => $lecturer->id,
             'project_associate' => 'Dinas Kominfo',
             'project_description' => 'Aplikasi rekomendasi tim dan role',
         ]);

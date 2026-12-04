@@ -61,6 +61,51 @@ class TeamController extends Controller
     }
 
     /**
+     * Get details for a single team with RBAC checks.
+     */
+    public function show(Request $request, int $teamId): JsonResponse
+    {
+        $team = Team::with([
+            'supervisorUser',
+            'project.owner',
+            'members.user',
+            'members.evaluation.finalRole',
+            'members.role1',
+        ])->find($teamId);
+
+        if (! $team) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kelompok tidak ditemukan.',
+            ], 404);
+        }
+
+        $user = $request->user();
+        $userRole = $user->user_role instanceof UserRole ? $user->user_role->value : (string) $user->user_role;
+        $normalized = UserRole::normalize($userRole);
+
+        if ($normalized === UserRole::Assistant->value && (int) ($team->supervisor ?? 0) !== (int) $user->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Kelompok ini bukan merupakan tim bimbingan Anda.',
+            ], 403);
+        }
+
+        if ($normalized === UserRole::Practitioner->value && $team->team_type === 'external') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Anda tidak memiliki kewenangan mengakses tim eksklusif ini.',
+            ], 403);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Detail kelompok berhasil diambil.',
+            'data' => $this->formatTeamsCollection(collect([$team]))[0],
+        ]);
+    }
+
+    /**
      * Execute Auto-Grouping Engine (Fisher-Yates Shuffle) for regular students.
      * Forms balanced 4-member teams (PM, UIUX, FE, BE).
      */
@@ -78,8 +123,24 @@ class TeamController extends Controller
             ], 422);
         }
 
-        // 2. Retrieve all eligible regular students (is_bypass = false, final_role is set and locked)
+        // 1b. Reject if any active regular student with a final role is not locked yet
+        $hasUnlockedRegularEvaluations = StudentProfile::where('is_bypass', false)
+            ->whereHas('user', fn ($q) => $q->where('status', 'active'))
+            ->whereHas('evaluation', function ($q) {
+                $q->whereNotNull('final_role_id')->where('is_locked', false);
+            })
+            ->exists();
+
+        if ($hasUnlockedRegularEvaluations) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Seluruh final role mahasiswa reguler harus dikunci terlebih dahulu sebelum menjalankan Auto-Grouping.',
+            ], 422);
+        }
+
+        // 2. Retrieve all eligible active regular students (is_bypass = false, final_role is set and locked)
         $students = StudentProfile::where('is_bypass', false)
+            ->whereHas('user', fn ($q) => $q->where('status', 'active'))
             ->whereHas('evaluation', function ($q) {
                 $q->whereNotNull('final_role_id')
                     ->where('is_locked', true);
@@ -342,10 +403,18 @@ class TeamController extends Controller
         $normalized = UserRole::normalize($userRole);
 
         // Assistant authorization: only allowed for their supervised teams
-        if ($normalized === UserRole::Assistant->value && $team->supervisor && $team->supervisor !== $user->id) {
+        if ($normalized === UserRole::Assistant->value && (int) ($team->supervisor ?? 0) !== (int) $user->id) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Akses ditolak. Anda hanya dapat mengelola proyek kelompok yang Anda bimbing.',
+            ], 403);
+        }
+
+        // Practitioner authorization: blocked from managing exclusive external teams
+        if ($normalized === UserRole::Practitioner->value && $team->team_type === 'external') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Praktisi tidak memiliki kewenangan mengelola proyek pada tim eksklusif ini.',
             ], 403);
         }
 
@@ -359,14 +428,36 @@ class TeamController extends Controller
                 $existingProject ? Rule::unique('projects', 'project_name')->ignore($existingProject->id) : Rule::unique('projects', 'project_name'),
             ],
             'project_owner' => ['nullable', 'integer', 'exists:users,id'],
-            'project_owner_name' => ['nullable', 'string', 'max:128'],
-            'project_associate' => ['nullable', 'string', 'max:64'],
+            'project_owner_name' => ['required_without:project_owner', 'nullable', 'string', 'max:128'],
+            'project_associate' => ['required', 'string', 'max:64'],
             'project_description' => ['nullable', 'string', 'max:255'],
         ], [
             'project_name.required' => 'Nama proyek wajib diisi.',
             'project_name.unique' => 'Nama proyek sudah digunakan oleh kelompok lain.',
             'project_owner.exists' => 'User pemilik proyek tidak valid.',
+            'project_owner_name.required_without' => 'Nama Project Owner wajib diisi.',
+            'project_associate.required' => 'Mitra proyek wajib diisi.',
         ]);
+
+        if (! $request->filled('project_owner') && trim((string) ($validated['project_owner_name'] ?? '')) === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Nama Project Owner wajib diisi.',
+                'errors' => [
+                    'project_owner_name' => ['Nama Project Owner wajib diisi.'],
+                ],
+            ], 422);
+        }
+
+        if (trim((string) ($validated['project_associate'] ?? '')) === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Mitra proyek wajib diisi.',
+                'errors' => [
+                    'project_associate' => ['Mitra proyek wajib diisi.'],
+                ],
+            ], 422);
+        }
 
         // Resolve project owner
         $ownerId = $request->input('project_owner');
@@ -457,96 +548,110 @@ class TeamController extends Controller
             'emails' => ['nullable', 'array'],
         ]);
 
-        $team = DB::transaction(function () use ($request) {
+        // Consolidate member inputs before creating any database records
+        $rawMembers = [];
+
+        if ($request->has('members')) {
+            $rawMembers = array_merge($rawMembers, (array) $request->input('members'));
+        }
+
+        if ($request->has('student_ids')) {
+            foreach ((array) $request->input('student_ids') as $id) {
+                $rawMembers[] = ['user_id' => $id];
+            }
+        }
+
+        if ($request->has('emails')) {
+            foreach ((array) $request->input('emails') as $email) {
+                $rawMembers[] = ['email' => $email];
+            }
+        }
+
+        if (count($rawMembers) === 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Minimal satu mahasiswa wajib dipilih untuk tim eksklusif.',
+            ], 422);
+        }
+
+        // Resolve and verify every member exists as an active student in the system
+        $resolvedMembers = [];
+        foreach ($rawMembers as $memberItem) {
+            $user = null;
+            $nim = null;
+            $roleId = null;
+
+            if (is_numeric($memberItem)) {
+                $user = User::find((int) $memberItem);
+            } elseif (is_string($memberItem)) {
+                $email = strtolower(trim($memberItem));
+                $user = $email !== '' ? User::where('email', $email)->first() : null;
+            } elseif (is_array($memberItem)) {
+                if (! empty($memberItem['user_id'])) {
+                    $user = User::find((int) $memberItem['user_id']);
+                } elseif (! empty($memberItem['email'])) {
+                    $email = strtolower(trim((string) $memberItem['email']));
+                    $user = $email !== '' ? User::where('email', $email)->first() : null;
+                }
+
+                $nim = $memberItem['nim'] ?? null;
+                $roleId = $memberItem['role_id'] ?? $memberItem['role_1_id'] ?? null;
+            }
+
+            if (! $user || $user->status !== 'active') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Data mahasiswa tidak ditemukan pada sistem.',
+                ], 404);
+            }
+
+            $userRole = $user->user_role instanceof UserRole ? $user->user_role->value : (string) $user->user_role;
+            if (UserRole::normalize($userRole) !== UserRole::Student->value) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Data mahasiswa tidak ditemukan pada sistem.',
+                ], 404);
+            }
+
+            $resolvedMembers[] = [
+                'user' => $user,
+                'nim' => $nim,
+                'role_id' => $roleId,
+            ];
+        }
+
+        $team = DB::transaction(function () use ($request, $resolvedMembers) {
             $team = Team::create([
                 'team_type' => $request->input('team_type', 'external'),
                 'is_locked' => true,
                 'supervisor' => $request->input('supervisor') ?? $request->input('supervisor_id'),
             ]);
 
-            // Consolidate member inputs
-            $rawMembers = [];
-
-            if ($request->has('members')) {
-                $rawMembers = array_merge($rawMembers, (array) $request->input('members'));
-            }
-
-            if ($request->has('student_ids')) {
-                foreach ((array) $request->input('student_ids') as $id) {
-                    $rawMembers[] = ['user_id' => $id];
-                }
-            }
-
-            if ($request->has('emails')) {
-                foreach ((array) $request->input('emails') as $email) {
-                    $rawMembers[] = ['email' => $email];
-                }
-            }
-
             $firstUserId = null;
 
-            foreach ($rawMembers as $memberItem) {
-                $user = null;
-                $nim = null;
-                $roleId = null;
+            foreach ($resolvedMembers as $item) {
+                /** @var User $user */
+                $user = $item['user'];
+                $nim = $item['nim'];
+                $roleId = $item['role_id'];
 
-                if (is_numeric($memberItem)) {
-                    $user = User::find($memberItem);
-                } elseif (is_string($memberItem)) {
-                    $email = strtolower(trim($memberItem));
-                    $user = User::where('email', $email)->first();
-                    if (! $user) {
-                        $user = User::create([
-                            'email' => $email,
-                            'user_role' => UserRole::Student,
-                            'status' => 'active',
-                        ]);
-                    }
-                } elseif (is_array($memberItem)) {
-                    if (! empty($memberItem['user_id'])) {
-                        $user = User::find($memberItem['user_id']);
-                    } elseif (! empty($memberItem['email'])) {
-                        $email = strtolower(trim((string) $memberItem['email']));
-                        $user = User::where('email', $email)->first();
-                        if (! $user) {
-                            $user = User::create([
-                                'email' => $email,
-                                'name' => $memberItem['name'] ?? null,
-                                'user_role' => UserRole::Student,
-                                'status' => 'active',
-                            ]);
-                        }
-                    }
-
-                    $nim = $memberItem['nim'] ?? null;
-                    $roleId = $memberItem['role_id'] ?? $memberItem['role_1_id'] ?? null;
+                if (! $firstUserId) {
+                    $firstUserId = $user->id;
                 }
 
-                if ($user) {
-                    if (! $firstUserId) {
-                        $firstUserId = $user->id;
-                    }
+                $profile = StudentProfile::firstOrNew(['user_id' => $user->id]);
+                $profile->team_id = $team->id;
+                $profile->is_bypass = true;
 
-                    // Ensure user role is student
-                    if ($user->user_role !== UserRole::Student) {
-                        $user->user_role = UserRole::Student;
-                        $user->save();
-                    }
-
-                    $profile = StudentProfile::firstOrNew(['user_id' => $user->id]);
-                    $profile->team_id = $team->id;
-                    $profile->is_bypass = true;
-
-                    if ($nim) {
-                        $profile->nim = $nim;
-                    }
-
-                    if ($roleId) {
-                        $profile->role_1_id = $roleId;
-                    }
-
-                    $profile->save();
+                if ($nim) {
+                    $profile->nim = $nim;
                 }
+
+                if ($roleId) {
+                    $profile->role_1_id = $roleId;
+                }
+
+                $profile->save();
             }
 
             // Create Project metadata if project/team name provided
@@ -684,10 +789,42 @@ class TeamController extends Controller
     protected function formatTeamsCollection($teams): array
     {
         return $teams->map(function (Team $team) {
+            $formattedMembers = $team->members->map(function ($member) {
+                $finalRole = $member->evaluation?->finalRole
+                    ?? $member->evaluation?->recommendedRole
+                    ?? $member->role1;
+
+                return [
+                    'id' => $member->id,
+                    'user_id' => $member->user_id,
+                    'name' => $member->user?->name,
+                    'email' => $member->user?->email,
+                    'nim' => $member->nim,
+                    'is_bypass' => (bool) $member->is_bypass,
+                    'role' => $finalRole ? [
+                        'id' => $finalRole->id,
+                        'code' => $finalRole->code,
+                        'name' => $finalRole->name,
+                    ] : null,
+                ];
+            })->values();
+
+            $roleCodes = $formattedMembers
+                ->map(fn ($m) => strtoupper((string) ($m['role']['code'] ?? '')))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            $isComplete = $team->team_type === 'internal'
+                ? ($formattedMembers->count() === 4 && count(array_intersect(['PM', 'UIUX', 'FE', 'BE'], $roleCodes)) === 4)
+                : ($formattedMembers->count() > 0);
+
             return [
                 'id' => $team->id,
                 'team_type' => $team->team_type,
                 'is_locked' => (bool) $team->is_locked,
+                'is_complete' => $isComplete,
                 'supervisor' => $team->supervisorUser ? [
                     'id' => $team->supervisorUser->id,
                     'name' => $team->supervisorUser->name,
@@ -706,25 +843,7 @@ class TeamController extends Controller
                     ] : null,
                 ] : null,
                 'members_count' => $team->members->count(),
-                'members' => $team->members->map(function ($member) {
-                    $finalRole = $member->evaluation?->finalRole
-                        ?? $member->evaluation?->recommendedRole
-                        ?? $member->role1;
-
-                    return [
-                        'id' => $member->id,
-                        'user_id' => $member->user_id,
-                        'name' => $member->user?->name,
-                        'email' => $member->user?->email,
-                        'nim' => $member->nim,
-                        'is_bypass' => (bool) $member->is_bypass,
-                        'role' => $finalRole ? [
-                            'id' => $finalRole->id,
-                            'code' => $finalRole->code,
-                            'name' => $finalRole->name,
-                        ] : null,
-                    ];
-                })->values(),
+                'members' => $formattedMembers,
             ];
         })->values()->all();
     }

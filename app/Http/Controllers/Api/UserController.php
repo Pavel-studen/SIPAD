@@ -196,6 +196,33 @@ class UserController extends Controller
 
             $inputList = (array) $request->input($listKey);
 
+            // Check duplicate emails within payload and against existing users
+            $normalizedEmails = [];
+            foreach ($inputList as $item) {
+                $itemEmail = strtolower(trim((string) ($item['email'] ?? '')));
+                if (in_array($itemEmail, $normalizedEmails, true)) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => "Email {$itemEmail} terduplikasi dalam daftar input.",
+                        'errors' => [
+                            'email' => ["Email {$itemEmail} terduplikasi dalam daftar input."],
+                        ],
+                    ], 422);
+                }
+                $normalizedEmails[] = $itemEmail;
+            }
+
+            $existingUser = User::whereIn('email', $normalizedEmails)->first();
+            if ($existingUser) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Email {$existingUser->email} sudah terdaftar pada sistem.",
+                    'errors' => [
+                        'email' => ["Email {$existingUser->email} sudah terdaftar pada sistem."],
+                    ],
+                ], 422);
+            }
+
             $createdUsers = DB::transaction(function () use ($inputList) {
                 $results = [];
                 foreach ($inputList as $item) {
@@ -220,6 +247,18 @@ class UserController extends Controller
             'nim' => ['nullable', 'string', 'max:50', new NimFormat],
             'is_bypass' => ['nullable', 'boolean'],
         ]);
+
+        $email = strtolower(trim((string) $request->input('email')));
+        $existing = User::where('email', $email)->first();
+        if ($existing) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Email {$existing->email} sudah terdaftar pada sistem.",
+                'errors' => [
+                    'email' => ["Email {$existing->email} sudah terdaftar pada sistem."],
+                ],
+            ], 422);
+        }
 
         $rawRole = (string) ($request->input('user_role') ?? $request->input('role') ?? 'student');
         if (empty($rawRole)) {

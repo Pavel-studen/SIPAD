@@ -231,7 +231,7 @@ class StudentProfilingTest extends TestCase
     }
 
     /**
-     * Test POST /api/student/profile forces role_2_id to null for bypass students.
+     * Test POST /api/student/profile rejects role 2 for bypass students and allows 1 role submission.
      */
     public function test_store_profile_forces_null_role_2_for_bypass_student(): void
     {
@@ -246,10 +246,24 @@ class StudentProfilingTest extends TestCase
         $rolePm = Role::where('code', 'PM')->firstOrFail();
         $roleUiux = Role::where('code', 'UIUX')->firstOrFail();
 
-        $response = $this->postJson('/api/student/profile', [
+        // Attempting to submit Role 2 as a bypass student must be rejected (422)
+        $rejected = $this->postJson('/api/student/profile', [
             'nim' => '21/111111/SV/11111',
             'role_1_id' => $rolePm->id,
             'role_2_id' => $roleUiux->id,
+            'portfolio_link' => 'https://github.com/bypass-student',
+        ]);
+
+        $rejected->assertStatus(422)
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'Anggota tim eksklusif hanya dapat memiliki satu pilihan role.',
+            ]);
+
+        // Submitting only Role 1 succeeds with role_2_id = null
+        $response = $this->postJson('/api/student/profile', [
+            'nim' => '21/111111/SV/11111',
+            'role_1_id' => $rolePm->id,
             'portfolio_link' => 'https://github.com/bypass-student',
         ]);
 

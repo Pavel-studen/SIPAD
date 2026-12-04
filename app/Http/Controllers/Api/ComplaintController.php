@@ -210,7 +210,7 @@ class ComplaintController extends Controller
             ], 403);
         }
 
-        if (! Storage::disk('local')->exists($complaint->evidence_file_path)) {
+        if (empty($complaint->evidence_file_path) || ! Storage::disk('local')->exists($complaint->evidence_file_path)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Berkas bukti pengaduan tidak ditemukan pada server penyimpanan.',
@@ -274,7 +274,9 @@ class ComplaintController extends Controller
 
         // Assistant (Asprak) can only view complaints from their supervised team
         if ($normalized === UserRole::Assistant->value) {
-            return (int) $complaint->team?->supervisor === (int) $user->id;
+            return $complaint->team !== null
+                && $complaint->team->supervisor !== null
+                && (int) $complaint->team->supervisor === (int) $user->id;
         }
 
         // Student can only view complaints filed by themselves (pelapor)
@@ -300,7 +302,9 @@ class ComplaintController extends Controller
 
         // Assistant (Asprak) can only review complaints from their supervised team
         if ($normalized === UserRole::Assistant->value) {
-            return (int) $complaint->team?->supervisor === (int) $user->id;
+            return $complaint->team !== null
+                && $complaint->team->supervisor !== null
+                && (int) $complaint->team->supervisor === (int) $user->id;
         }
 
         return false;
@@ -318,6 +322,7 @@ class ComplaintController extends Controller
             'team_id' => $complaint->team_id,
             'description' => $complaint->description,
             'evidence_file_path' => $complaint->evidence_file_path,
+            'evidence_exists' => ! empty($complaint->evidence_file_path) && Storage::disk('local')->exists($complaint->evidence_file_path),
             'evidence_download_url' => url("/api/complaints/{$complaint->id}/evidence"),
             'reporter' => $complaint->reporter ? [
                 'id' => $complaint->reporter->id,

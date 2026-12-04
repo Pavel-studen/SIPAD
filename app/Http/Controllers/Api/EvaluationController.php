@@ -11,6 +11,7 @@ use App\Models\StudentRoleEvaluation;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class EvaluationController extends Controller
 {
@@ -21,6 +22,9 @@ class EvaluationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = User::where('user_role', UserRole::Student->value)
+            ->when(! $request->boolean('include_archived'), function ($q) {
+                $q->where('status', 'active');
+            })
             ->with([
                 'studentProfile.role1',
                 'studentProfile.role2',
@@ -128,15 +132,16 @@ class EvaluationController extends Controller
      */
     public function show(int $userId): JsonResponse
     {
-        $student = User::with([
-            'studentProfile.role1',
-            'studentProfile.role2',
-            'studentProfile.skills',
-            'evaluation.recommendedRole',
-            'evaluation.finalRole',
-            'evaluation.updater',
-            'complaintsAgainst.reporter',
-        ])
+        $student = User::where('user_role', UserRole::Student->value)
+            ->with([
+                'studentProfile.role1',
+                'studentProfile.role2',
+                'studentProfile.skills',
+                'evaluation.recommendedRole',
+                'evaluation.finalRole',
+                'evaluation.updater',
+                'complaintsAgainst.reporter',
+            ])
             ->withExists('complaintsAgainst as has_complaints')
             ->find($userId);
 
@@ -211,6 +216,7 @@ class EvaluationController extends Controller
                 ],
                 'evaluation' => [
                     'id' => $student->evaluation?->id,
+                    'has_evaluation' => $student->evaluation !== null && $student->evaluation->recommended_role_id !== null,
                     'score_role_1' => $student->evaluation?->score_role_1 !== null ? (float) $student->evaluation->score_role_1 : null,
                     'score_role_2' => $student->evaluation?->score_role_2 !== null ? (float) $student->evaluation->score_role_2 : null,
                     'recommended_score' => $student->evaluation?->recommended_score !== null ? (float) $student->evaluation->recommended_score : null,
@@ -255,7 +261,9 @@ class EvaluationController extends Controller
      */
     public function verify(Request $request, int $userId): JsonResponse
     {
-        $student = User::with('studentProfile')->find($userId);
+        $student = User::where('user_role', UserRole::Student->value)
+            ->with('studentProfile')
+            ->find($userId);
         if (! $student) {
             return response()->json([
                 'status' => 'error',
@@ -303,7 +311,7 @@ class EvaluationController extends Controller
      */
     public function updateNote(Request $request, int $userId): JsonResponse
     {
-        $student = User::find($userId);
+        $student = User::where('user_role', UserRole::Student->value)->find($userId);
         if (! $student) {
             return response()->json([
                 'status' => 'error',
@@ -316,7 +324,16 @@ class EvaluationController extends Controller
             'evaluation_note' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $note = $request->input('note') ?? $request->input('evaluation_note');
+        $note = trim((string) ($request->input('note') ?? $request->input('evaluation_note') ?? ''));
+        if ($note === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Catatan evaluasi tidak boleh kosong.',
+                'errors' => [
+                    'note' => ['Catatan evaluasi tidak boleh kosong.'],
+                ],
+            ], 422);
+        }
 
         $evaluation = StudentRoleEvaluation::firstOrNew(['user_id' => $student->id]);
         $evaluation->evaluation_note = $note;
@@ -344,7 +361,7 @@ class EvaluationController extends Controller
      */
     public function override(Request $request, int $userId): JsonResponse
     {
-        $student = User::find($userId);
+        $student = User::where('user_role', UserRole::Student->value)->find($userId);
         if (! $student) {
             return response()->json([
                 'status' => 'error',
@@ -416,7 +433,7 @@ class EvaluationController extends Controller
      */
     public function reset(Request $request, int $userId): JsonResponse
     {
-        $student = User::find($userId);
+        $student = User::where('user_role', UserRole::Student->value)->find($userId);
         if (! $student) {
             return response()->json([
                 'status' => 'error',
@@ -436,6 +453,13 @@ class EvaluationController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Evaluasi peran mahasiswa telah dikunci dan tidak dapat direset.',
+            ], 422);
+        }
+
+        if (! $evaluation->is_overridden) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Final role mahasiswa belum pernah diubah secara manual (override) sehingga tidak dapat direset.',
             ], 422);
         }
 
@@ -485,10 +509,47 @@ class EvaluationController extends Controller
             $lockStatus = filter_var($request->input('is_locked'), FILTER_VALIDATE_BOOLEAN);
         }
 
-        $affected = StudentRoleEvaluation::query()->update([
-            'is_locked' => $lockStatus,
-            'updated_by' => $request->user()->id,
-        ]);
+        if ($lockStatus) {
+            $hasAnyEvaluation = StudentRoleEvaluation::exists();
+            $hasActiveStudents = User::where('user_role', UserRole::Student->value)
+                ->where('status', 'active')
+                ->exists();
+
+            if (! $hasAnyEvaluation && ! $hasActiveStudents) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Belum ada data mahasiswa yang tersedia untuk dikunci.',
+                ], 422);
+            }
+        }
+
+        $actorId = $request->user()->id;
+
+        $affected = DB::transaction(function () use ($lockStatus, $actorId) {
+            $updated = StudentRoleEvaluation::query()->update([
+                'is_locked' => $lockStatus,
+                'updated_by' => $actorId,
+            ]);
+
+            $created = 0;
+            if ($lockStatus) {
+                $missingStudentIds = User::where('user_role', UserRole::Student->value)
+                    ->where('status', 'active')
+                    ->whereDoesntHave('evaluation')
+                    ->pluck('id');
+
+                foreach ($missingStudentIds as $studentId) {
+                    StudentRoleEvaluation::create([
+                        'user_id' => $studentId,
+                        'is_locked' => true,
+                        'updated_by' => $actorId,
+                    ]);
+                    $created++;
+                }
+            }
+
+            return $updated + $created;
+        });
 
         $message = $lockStatus
             ? 'Seluruh evaluasi peran mahasiswa berhasil dikunci.'
@@ -543,6 +604,7 @@ class EvaluationController extends Controller
             ] : null,
             'score_role_1' => $evaluation?->score_role_1 !== null ? (float) $evaluation->score_role_1 : null,
             'score_role_2' => $evaluation?->score_role_2 !== null ? (float) $evaluation->score_role_2 : null,
+            'has_evaluation' => $evaluation !== null && $evaluation->recommended_role_id !== null,
             'recommended_score' => $evaluation?->recommended_score !== null ? (float) $evaluation->recommended_score : null,
             'recommended_role_id' => $evaluation?->recommended_role_id,
             'recommended_role' => $evaluation?->recommendedRole ? [

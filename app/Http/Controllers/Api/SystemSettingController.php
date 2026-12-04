@@ -27,6 +27,7 @@ class SystemSettingController extends Controller
                 'is_role_2_required' => $isRole2Required,
                 'is_role_2_required_label' => $isRole2Required ? 'wajib' : 'opsional',
                 'registration_timeline' => $allSettings['registration_timeline'] ?? null,
+                'team_release_date' => $allSettings['team_release_date'] ?? null,
                 'registration_terms' => $allSettings['registration_terms'] ?? null,
                 'registration_status' => $allSettings['registration_status'] ?? 'open',
                 'academic_year' => $allSettings['academic_year'] ?? null,
@@ -40,17 +41,83 @@ class SystemSettingController extends Controller
      */
     public function update(Request $request): JsonResponse
     {
+        $boolRole2Validator = function (string $attribute, mixed $value, \Closure $fail): void {
+            if (is_bool($value)) {
+                return;
+            }
+            $str = is_scalar($value) ? strtolower(trim((string) $value)) : '';
+            if (! in_array($str, ['true', 'false', '1', '0', 'wajib', 'opsional', 'yes', 'no'], true)) {
+                $fail('Nilai pengaturan Role 2 tidak valid.');
+            }
+        };
+
+        $isoDateValidator = function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            $str = trim((string) $value);
+            $dt = \DateTime::createFromFormat('Y-m-d', $str);
+            if (! $dt || $dt->format('Y-m-d') !== $str) {
+                $fail('Format tanggal harus YYYY-MM-DD yang valid.');
+            }
+        };
+
         $request->validate([
-            'is_role_2_required' => ['nullable'],
-            'is_role_2_mandatory' => ['nullable'],
+            'is_role_2_required' => ['nullable', $boolRole2Validator],
+            'is_role_2_mandatory' => ['nullable', $boolRole2Validator],
             'registration_timeline' => ['nullable', 'string', 'max:255'],
             'registration_terms' => ['nullable', 'string', 'max:255'],
-            'registration_status' => ['nullable', 'string', 'max:50'],
+            'registration_status' => ['nullable', 'string', 'in:open,closed'],
             'academic_year' => ['nullable', 'string', 'max:50'],
+            'registration_start_date' => ['nullable', 'string', $isoDateValidator],
+            'registration_end_date' => ['nullable', 'string', $isoDateValidator],
+            'team_release_date_iso' => ['nullable', 'string', $isoDateValidator],
             'settings' => ['nullable', 'array'],
+            'settings.registration_start_date' => ['nullable', 'string', $isoDateValidator],
+            'settings.registration_end_date' => ['nullable', 'string', $isoDateValidator],
+            'settings.team_release_date_iso' => ['nullable', 'string', $isoDateValidator],
         ]);
 
-        DB::transaction(function () use ($request) {
+        if ($request->has('registration_timeline') && $request->input('registration_timeline') !== null) {
+            if (trim((string) $request->input('registration_timeline')) === '') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Jadwal pendaftaran tidak boleh kosong.',
+                    'errors' => ['registration_timeline' => ['Jadwal pendaftaran tidak boleh kosong.']],
+                ], 422);
+            }
+        }
+
+        $settingsPayload = $request->has('settings') && is_array($request->input('settings'))
+            ? (array) $request->input('settings')
+            : [];
+
+        $regStart = $request->input('registration_start_date') ?? ($settingsPayload['registration_start_date'] ?? null);
+        $regEnd = $request->input('registration_end_date') ?? ($settingsPayload['registration_end_date'] ?? null);
+        $releaseIso = $request->input('team_release_date_iso') ?? ($settingsPayload['team_release_date_iso'] ?? null);
+
+        if ($regStart && $regEnd && $regEnd < $regStart) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Rentang jadwal pendaftaran tidak valid: tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+                'errors' => [
+                    'registration_end_date' => ['Rentang jadwal pendaftaran tidak valid: tanggal selesai tidak boleh lebih awal dari tanggal mulai.'],
+                ],
+            ], 422);
+        }
+
+        $effectiveRegStart = $regStart ?? $regEnd;
+        if ($releaseIso && $effectiveRegStart && $releaseIso < $effectiveRegStart) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tanggal rilis tim tidak boleh lebih awal dari jadwal pendaftaran.',
+                'errors' => [
+                    'team_release_date_iso' => ['Tanggal rilis tim tidak boleh lebih awal dari jadwal pendaftaran.'],
+                ],
+            ], 422);
+        }
+
+        DB::transaction(function () use ($request, $settingsPayload) {
             // 1. Toggle is_role_2_required (wajib / opsional)
             if ($request->has('is_role_2_required') || $request->has('is_role_2_mandatory')) {
                 $raw = $request->input('is_role_2_required') ?? $request->input('is_role_2_mandatory');
@@ -83,9 +150,15 @@ class SystemSettingController extends Controller
                 AppSetting::setValue('academic_year', (string) $request->input('academic_year'));
             }
 
+            foreach (['registration_start_date', 'registration_end_date', 'team_release_date_iso'] as $dateKey) {
+                if ($request->filled($dateKey)) {
+                    AppSetting::setValue($dateKey, (string) $request->input($dateKey));
+                }
+            }
+
             // 5. Batch custom settings jika disediakan
-            if ($request->has('settings') && is_array($request->input('settings'))) {
-                foreach ((array) $request->input('settings') as $k => $v) {
+            if (! empty($settingsPayload)) {
+                foreach ($settingsPayload as $k => $v) {
                     AppSetting::setValue((string) $k, is_scalar($v) ? (string) $v : json_encode($v));
                 }
             }
