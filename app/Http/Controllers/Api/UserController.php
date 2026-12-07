@@ -10,6 +10,7 @@ use App\Models\StudentProfile;
 use App\Models\StudentRoleEvaluation;
 use App\Models\User;
 use App\Rules\NimFormat;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +128,19 @@ class UserController extends Controller
                 return $results;
             });
 
+            AuditLogService::record(
+                $request,
+                'user.initiate_lecturers',
+                'user',
+                'Menginisiasi '.count($createdUsers).' akun dosen pengampu.',
+                [
+                    'target_type' => 'User',
+                    'new_values' => [
+                        'emails' => array_map(fn (User $u): string => $u->email, $createdUsers),
+                    ],
+                ]
+            );
+
             return response()->json([
                 'status' => 'success',
                 'message' => count($createdUsers).' Dosen Pengampu berhasil diinisiasi.',
@@ -163,6 +177,19 @@ class UserController extends Controller
                 $attributes
             );
         });
+
+        AuditLogService::record(
+            $request,
+            'user.initiate_lecturer',
+            'user',
+            "Menginisiasi akun {$user->email} dengan role {$role}.",
+            [
+                'target_type' => 'User',
+                'target_id' => $user->id,
+                'target_user' => $user,
+                'new_values' => ['email' => $user->email, 'role' => $role],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -232,6 +259,19 @@ class UserController extends Controller
                 return $results;
             });
 
+            AuditLogService::record(
+                $request,
+                'user.whitelist_bulk',
+                'user',
+                'Mendaftarkan '.count($createdUsers).' pengguna ke whitelist sistem.',
+                [
+                    'target_type' => 'User',
+                    'new_values' => [
+                        'emails' => array_map(fn (User $u): string => $u->email, $createdUsers),
+                    ],
+                ]
+            );
+
             return response()->json([
                 'status' => 'success',
                 'message' => count($createdUsers).' pengguna berhasil didaftarkan ke whitelist.',
@@ -272,6 +312,22 @@ class UserController extends Controller
             return $this->createOrUpdateWhitelistUser($data);
         });
 
+        AuditLogService::record(
+            $request,
+            'user.whitelist_store',
+            'user',
+            "Menambahkan {$user->email} (role {$user->user_role->value}) ke whitelist.",
+            [
+                'target_type' => 'User',
+                'target_id' => $user->id,
+                'target_user' => $user,
+                'new_values' => [
+                    'email' => $user->email,
+                    'user_role' => $user->user_role->value,
+                ],
+            ]
+        );
+
         return response()->json([
             'status' => 'success',
             'message' => 'Data pengguna berhasil dimasukkan ke dalam daftar whitelist.',
@@ -294,6 +350,17 @@ class UserController extends Controller
 
             $totalImported = $import->getImportedCount();
             $errors = $import->getErrors();
+
+            AuditLogService::record(
+                $request,
+                'user.whitelist_import',
+                'user',
+                "Mengimpor {$totalImported} mahasiswa KRS ke whitelist.",
+                [
+                    'target_type' => 'User',
+                    'new_values' => ['total_imported' => $totalImported],
+                ]
+            );
 
             return response()->json([
                 'status' => 'success',
@@ -353,6 +420,27 @@ class UserController extends Controller
                 'message' => 'Akses ditolak. Pengguna tidak dapat dihapus dari whitelist karena peran (role) sudah dikunci.',
             ], 422);
         }
+
+        $deletedSnapshot = [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'user_role' => $targetRole,
+        ];
+
+        AuditLogService::record(
+            $request,
+            'user.delete',
+            'user',
+            "Menghapus pengguna {$user->email} (role {$targetRole}) dari whitelist.",
+            [
+                'target_type' => 'User',
+                'target_id' => $user->id,
+                'target_user_name' => $user->name ?: $user->email,
+                'target_user_role' => $targetRole,
+                'old_values' => $deletedSnapshot,
+            ]
+        );
 
         $user->delete();
 

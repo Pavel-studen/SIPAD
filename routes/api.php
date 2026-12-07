@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComplaintController;
 use App\Http\Controllers\Api\EvaluationController;
@@ -84,8 +85,9 @@ $registerRoutes = function () {
         // 3. Mengambil daftar 4 roles beserta daftar skills di setiap role (Semua User Login)
         Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
 
-        // 4. Menambah atau mengubah daftar item skillset pada role tertentu (Dosen)
+        // 4. Mengambil atau mengelola daftar item skillset pada role tertentu (Dosen, Master Admin)
         Route::middleware('role:lecturer,admin')->group(function () {
+            Route::get('/skills', [SkillController::class, 'index'])->name('skills.index');
             Route::post('/skills', [SkillController::class, 'store'])->name('skills.store');
             Route::match(['put', 'patch'], '/skills/{id}', [SkillController::class, 'update'])->name('skills.update');
             Route::delete('/skills/{id}', [SkillController::class, 'destroy'])->name('skills.destroy');
@@ -165,11 +167,32 @@ $registerRoutes = function () {
             ->middleware('role:lecturer,admin')
             ->name('assistants');
 
+        // 4a. Mengambil daftar mahasiswa aktif yang belum memiliki tim (Dosen, Admin, Asprak)
+        Route::get('/available-students', [TeamController::class, 'availableStudents'])
+            ->middleware('role:lecturer,admin,assistant')
+            ->name('available-students');
+
+        // 4a2. Membuat tim custom / tim kosong dari 0 (Dosen, Admin, Asprak)
+        Route::post('/custom', [TeamController::class, 'storeCustom'])
+            ->middleware('role:lecturer,admin,assistant')
+            ->name('custom');
+
         // 4b. Menampilkan detail satu kelompok beserta anggota dan proyeknya (Dosen, Praktisi, Asprak)
         Route::get('/{teamId}', [TeamController::class, 'show'])
             ->whereNumber('teamId')
             ->middleware('role:lecturer,practitioner,assistant,admin')
             ->name('show');
+
+        // 4c. Menambah dan menghapus anggota pada sebuah tim (Dosen, Admin, Asprak)
+        Route::post('/{teamId}/members', [TeamController::class, 'addMember'])
+            ->whereNumber('teamId')
+            ->middleware('role:lecturer,admin,assistant')
+            ->name('members.add');
+        Route::delete('/{teamId}/members/{userId}', [TeamController::class, 'removeMember'])
+            ->whereNumber('teamId')
+            ->whereNumber('userId')
+            ->middleware('role:lecturer,admin,assistant')
+            ->name('members.remove');
 
         // 5. Menetapkan Asisten Praktikum (supervisor) ke kelompok tertentu (Dosen)
         Route::patch('/{teamId}/supervisor', [TeamController::class, 'assignSupervisor'])
@@ -181,10 +204,10 @@ $registerRoutes = function () {
             ->middleware('role:lecturer,practitioner,assistant,admin')
             ->name('project.store');
 
-        // 7. Menghapus tim khusus GEMASTIK/LIDM atau tim reguler yang belum dikunci (Dosen, Master Admin)
+        // 7. Menghapus tim khusus GEMASTIK/LIDM, tim custom, atau tim reguler yang belum dikunci
         Route::delete('/{teamId}', [TeamController::class, 'destroy'])
             ->whereNumber('teamId')
-            ->middleware('role:lecturer,admin')
+            ->middleware('role:lecturer,admin,assistant')
             ->name('destroy');
         Route::delete('/exclusive/{teamId}', [TeamController::class, 'destroy'])
             ->whereNumber('teamId')
@@ -231,6 +254,14 @@ $registerRoutes = function () {
         // 2. Mengarsipkan akun mahasiswa terpilih (UPDATE users SET status = 'archived')
         Route::post('/archive', [StudentArchivalController::class, 'archive'])->name('archive');
         Route::post('/unarchive', [StudentArchivalController::class, 'unarchive'])->name('unarchive');
+    });
+
+    // I. Modul Audit Log (Hanya dapat diakses oleh Dosen & Master Admin sesuai hierarki role)
+    Route::middleware(['auth:sanctum', 'role:lecturer,admin'])->prefix('audit-logs')->as('audit-logs.')->group(function () {
+        Route::get('/', [AuditLogController::class, 'index'])->name('index');
+        Route::get('/{id}', [AuditLogController::class, 'show'])
+            ->whereNumber('id')
+            ->name('show');
     });
 
     // Alias endpoints for backward compatibility with earlier tasks

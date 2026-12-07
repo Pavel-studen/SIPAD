@@ -1,8 +1,10 @@
 import {
+    addTeamMember,
     archiveStudents,
     assignTeamSupervisor,
     autoGroupTeams,
     clearStoredToken,
+    createCustomTeam,
     createSkill,
     deleteSkill,
     deleteTeam,
@@ -14,6 +16,9 @@ import {
     exchangeGoogleCallback,
     fetchArchivableStudents,
     fetchAssistants,
+    fetchAuditLogDetail,
+    fetchAuditLogs,
+    fetchAvailableStudents,
     fetchComplaintDetail,
     fetchComplaints,
     fetchEvaluationDetail,
@@ -33,6 +38,7 @@ import {
     lockAllEvaluations,
     logoutApi,
     overrideStudentRole,
+    removeTeamMember,
     resetStudentRole,
     resetTeamGrouping,
     reviewComplaint,
@@ -47,6 +53,7 @@ import {
     unlockAllEvaluations,
     updateEvaluationNote,
     updateSettings,
+    updateSkill,
     updateUserRole,
     uploadStudentAvatar,
     verifyStudentEvaluation,
@@ -59,6 +66,7 @@ import {
     formatIndoDateRange,
     formatIsoToIndoDate,
     NIM_REGEX,
+    normalizeRoleCode,
     parseNimStatus,
     roleDisplayTag,
     roleFullTitle,
@@ -82,6 +90,12 @@ import { renderProfileView } from './views/profileView.js';
 
 const rootEl = document.getElementById('sipad-app');
 const isLocal = Boolean(window.__SIPAD_CONFIG__?.isLocal);
+let lastRenderedModalKey = '';
+
+function getModalKey(modal) {
+    if (!modal) return '';
+    return `${modal.type || ''}:${modal.scope || ''}:${modal.teamId || ''}:${modal.userId || ''}:${modal.skillId || ''}`;
+}
 
 const STUDENT_TABS = ['dashboard', 'pilih-peran', 'hasil-role', 'pengaduan'];
 
@@ -96,6 +110,8 @@ const TAB_PATH_MAP = {
     'dosen-control': '/dosen/control',
     'dosen-students': '/dosen/mahasiswa',
     'dosen-user': '/dosen/user',
+    'dosen-skills': '/dosen/skills',
+    'dosen-audit-logs': '/dosen/audit-log',
     'dosen-bypass': '/dosen/bypass',
     'dosen-complaints': '/dosen/pengaduan',
     'dosen-result': '/dosen/result',
@@ -129,10 +145,13 @@ function isTabAllowedForRole(userRole, tab) {
 function getTabFromPath(pathname) {
     if (pathname.includes('/auth/access-blocked')) return 'access-blocked';
     if (pathname === '/login' || pathname === '/landing') return 'landing';
+    if (pathname.startsWith('/master-admin/audit-log')) return 'dosen-audit-logs';
     if (pathname.startsWith('/master-admin')) return 'master-admin';
     if (pathname.includes('/dosen/pengaduan/') || pathname.includes('/lecturer/pengaduan/')) return 'dosen-complaint-detail';
     if (pathname.includes('/dosen/pengaduan')) return 'dosen-complaints';
     if (pathname.includes('/dosen/mahasiswa')) return 'dosen-students';
+    if (pathname.includes('/dosen/skills') || pathname.includes('/dosen/skillset')) return 'dosen-skills';
+    if (pathname.includes('/dosen/audit-log')) return 'dosen-audit-logs';
     if (pathname.includes('/dosen/result') || pathname.includes('/dosen/hasil-pengacakan') || pathname.includes('/lecturer/result')) return 'dosen-result';
     if (pathname.includes('/dosen/bypass') || pathname.includes('/lecturer/bypass')) return 'dosen-bypass';
     if (pathname.includes('/dosen/user') || pathname.includes('/dosen/access') || pathname.includes('/lecturer/access')) return 'dosen-user';
@@ -174,6 +193,7 @@ function renderApp() {
     const isGreen = isGreenPortalTab(state.activeTab);
 
     if (state.booting) {
+        lastRenderedModalKey = '';
         rootEl.innerHTML = `
             <div class="min-h-dvh flex items-center justify-center bg-white">
                 <div class="flex flex-col items-center gap-3 text-[#486284]">
@@ -186,6 +206,7 @@ function renderApp() {
     }
 
     if (!state.user || state.activeTab === 'access-blocked' || state.activeTab === 'landing') {
+        lastRenderedModalKey = '';
         rootEl.innerHTML = renderAuthScreen(state);
         return;
     }
@@ -225,6 +246,8 @@ function renderApp() {
         'dosen-control': 'SIPAD — Monitoring Dosen',
         'dosen-students': 'SIPAD — Detail Mahasiswa',
         'dosen-user': 'SIPAD — Manajemen Stakeholder',
+        'dosen-skills': 'SIPAD — Kelola Skillset Peran',
+        'dosen-audit-logs': 'SIPAD — Audit Log Aktivitas',
         'dosen-bypass': 'SIPAD — Tim Khusus GEMASTIK/LIDM',
         'dosen-complaints': 'SIPAD — Daftar Aduan',
         'dosen-complaint-detail': 'SIPAD — Detail Pengaduan',
@@ -244,6 +267,15 @@ function renderApp() {
     }
 
     const bgDecorHtml = isGreen ? renderGreenSideGrids() : '';
+    const modalKey = getModalKey(state.modal);
+    const shouldAnimateModal = Boolean(modalKey) && modalKey !== lastRenderedModalKey;
+    let prevModalScrollTop = null;
+    if (modalKey && !shouldAnimateModal) {
+        const prevScrollEl = rootEl.querySelector('[data-modal-dialog="true"] .overflow-y-auto');
+        if (prevScrollEl) {
+            prevModalScrollTop = prevScrollEl.scrollTop;
+        }
+    }
 
     rootEl.innerHTML = `
         ${renderHeader(state)}
@@ -258,8 +290,16 @@ function renderApp() {
             ${bottomNavHtml}
         </main>
 
-        ${renderModal(state)}
+        ${renderModal(state, { animate: shouldAnimateModal })}
     `;
+
+    lastRenderedModalKey = modalKey;
+    if (prevModalScrollTop !== null) {
+        const nextScrollEl = rootEl.querySelector('[data-modal-dialog="true"] .overflow-y-auto');
+        if (nextScrollEl) {
+            nextScrollEl.scrollTop = prevModalScrollTop;
+        }
+    }
 }
 
 subscribe(renderApp);
@@ -356,16 +396,19 @@ async function loadComplaintContext(force = false) {
     }
 }
 
-async function loadAsprakData(force = false) {
+async function loadAsprakData(force = false, silent = false) {
     if (state.asprak.loading || (state.asprak.loaded && !force)) return;
-    state.asprak.loading = true;
-    state.asprak.error = '';
-    renderApp();
+    if (!silent) {
+        state.asprak.loading = true;
+        state.asprak.error = '';
+        renderApp();
+    }
 
     try {
-        const [teamsRes, complaintsRes] = await Promise.allSettled([
+        const [teamsRes, complaintsRes, rolesRes] = await Promise.allSettled([
             fetchTeams(),
             fetchComplaints(),
+            fetchRoles(),
         ]);
 
         if (teamsRes.status === 'fulfilled') {
@@ -376,6 +419,10 @@ async function loadAsprakData(force = false) {
 
         if (complaintsRes.status === 'fulfilled') {
             state.asprak.complaints = Array.isArray(complaintsRes.value?.data) ? complaintsRes.value.data : [];
+        }
+
+        if (rolesRes.status === 'fulfilled') {
+            state.asprak.roles = Array.isArray(rolesRes.value?.data) ? rolesRes.value.data : [];
         }
 
         if (!state.asprak.projectForm.team_id && state.asprak.teams.length > 0) {
@@ -631,11 +678,13 @@ async function loadDosenStudentDetail(userId) {
     }
 }
 
-async function loadDosenData(force = false) {
+async function loadDosenData(force = false, silent = false) {
     if (state.dosen.loading || (state.dosen.loaded && !force)) return;
-    state.dosen.loading = true;
-    state.dosen.error = '';
-    renderApp();
+    if (!silent) {
+        state.dosen.loading = true;
+        state.dosen.error = '';
+        renderApp();
+    }
 
     try {
         const [settingsRes, rolesRes, evalAllRes, studentsPagedRes, usersRes, allStudentsRes, teamsRes, assistantsRes, complaintsRes] = await Promise.allSettled([
@@ -731,8 +780,10 @@ async function loadActiveTabData(force = false) {
         await loadPractitionerData(force);
         const targetId = state.practitioner.detailComplaint?.id || state.initialComplaintId;
         if (targetId) await loadPractitionerComplaintById(targetId);
-    } else if (state.activeTab === 'dosen-control' || state.activeTab === 'dosen-students' || state.activeTab === 'dosen-user' || state.activeTab === 'dosen-bypass' || state.activeTab === 'dosen-complaints' || state.activeTab === 'dosen-result') {
+    } else if (state.activeTab === 'dosen-control' || state.activeTab === 'dosen-students' || state.activeTab === 'dosen-user' || state.activeTab === 'dosen-skills' || state.activeTab === 'dosen-bypass' || state.activeTab === 'dosen-complaints' || state.activeTab === 'dosen-result') {
         await loadDosenData(force);
+    } else if (state.activeTab === 'dosen-audit-logs') {
+        await loadAuditLogs(force);
     } else if (state.activeTab === 'dosen-complaint-detail') {
         await loadDosenData(force);
         const targetId = state.dosen.detailComplaint?.id || state.initialComplaintId;
@@ -1053,6 +1104,28 @@ document.addEventListener('input', (event) => {
         state.dosen.archival.search = target.value;
     } else if (field === 'skills-new-name') {
         state.dosen.skillsModal.newSkillName = target.value;
+    } else if (field === 'skills-page-new-name') {
+        state.dosen.skillsPage.newSkillName = target.value;
+    } else if (field === 'skills-edit-name') {
+        state.dosen.skillsPage.editingSkillName = target.value;
+    } else if (field === 'skills-page-search') {
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        state.dosen.skillsPage.search = target.value;
+        renderApp();
+        restoreInputFocus('[data-input="skills-page-search"]', start, end);
+    } else if (field === 'custom-team-name') {
+        state.teamManage.customForm.name = target.value;
+    } else if (field === 'audit-search') {
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        state.dosen.auditLogs.search = target.value;
+        state.dosen.auditLogs.page = 1;
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = window.setTimeout(async () => {
+            await loadAuditLogs(true);
+            restoreInputFocus('[data-input="audit-search"]', start, end);
+        }, 260);
     } else if (field === 'terms-academic-year') {
         state.dosen.termsModal.academicYear = target.value;
     } else if (field === 'terms-text') {
@@ -1161,6 +1234,46 @@ document.addEventListener('change', async (event) => {
         }
         if (action === 'dosen-assign-pick-team') {
             state.dosen.assignModal.teamId = Number(target.value) || null;
+            renderApp();
+            return;
+        }
+        if (action === 'skills-edit-role') {
+            state.dosen.skillsPage.editingRoleId = Number(target.value) || null;
+            return;
+        }
+        if (action === 'audit-filter-role') {
+            state.dosen.auditLogs.actorRole = target.value;
+            state.dosen.auditLogs.page = 1;
+            await loadAuditLogs(true);
+            return;
+        }
+        if (action === 'audit-filter-module') {
+            state.dosen.auditLogs.module = target.value;
+            state.dosen.auditLogs.page = 1;
+            await loadAuditLogs(true);
+            return;
+        }
+        if (action === 'team-pick-available-student') {
+            state.teamManage.selectedStudentId = target.value;
+            renderApp();
+            return;
+        }
+        if (action === 'team-pick-member-role') {
+            state.teamManage.selectedRoleId = target.value;
+            renderApp();
+            return;
+        }
+        if (action === 'custom-team-supervisor') {
+            state.teamManage.customForm.supervisor_id = target.value;
+            return;
+        }
+        if (action === 'custom-team-pick-student') {
+            state.teamManage.customForm.selectedStudentId = target.value;
+            renderApp();
+            return;
+        }
+        if (action === 'custom-team-pick-role') {
+            state.teamManage.customForm.selectedRoleId = target.value;
             renderApp();
             return;
         }
@@ -1388,6 +1501,8 @@ document.addEventListener('click', async (event) => {
 
     if (rawTarget.dataset?.modalBackdrop === 'true') {
         state.modal = null;
+        state.teamManage.selectedStudentId = '';
+        state.teamManage.selectedRoleId = '';
         renderApp();
         return;
     }
@@ -1790,12 +1905,15 @@ document.addEventListener('click', async (event) => {
         case 'asprak-open-team': {
             const teamId = Number(actionEl.dataset.teamId);
             state.asprak.selectedTeamId = teamId;
+            state.teamManage.selectedStudentId = '';
+            state.teamManage.selectedRoleId = '';
             if (window.innerWidth < 640) {
                 state.asprak.mobileSubpage = 'team-detail';
             } else {
                 state.modal = { type: 'asprak-team-detail' };
             }
             renderApp();
+            await loadAvailableStudents({ silent: true });
             break;
         }
 
@@ -1813,6 +1931,8 @@ document.addEventListener('click', async (event) => {
         case 'asprak-open-team-detail': {
             const tid = Number(actionEl.dataset.teamId);
             state.asprak.selectedTeamId = tid;
+            state.teamManage.selectedStudentId = '';
+            state.teamManage.selectedRoleId = '';
             prefillAsprakProjectForm(tid);
             if (window.innerWidth < 640) {
                 state.asprak.mobileSubpage = 'detail';
@@ -1820,6 +1940,7 @@ document.addEventListener('click', async (event) => {
                 state.modal = { type: 'green-team-detail', scope: 'asprak', teamId: tid };
             }
             renderApp();
+            await loadAvailableStudents({ silent: true });
             break;
         }
 
@@ -2473,6 +2594,8 @@ document.addEventListener('click', async (event) => {
         case 'dosen-open-team-detail': {
             const tid = Number(actionEl.dataset.teamId);
             state.dosen.selectedTeamId = tid;
+            state.teamManage.selectedStudentId = '';
+            state.teamManage.selectedRoleId = '';
             prefillGreenProjectForm(state.dosen.projectForm, state.dosen.teams, tid);
             if (window.innerWidth < 640) {
                 state.dosen.mobileSubpage = 'team-detail';
@@ -2480,6 +2603,7 @@ document.addEventListener('click', async (event) => {
                 state.modal = { type: 'green-team-detail', scope: 'dosen', teamId: tid };
             }
             renderApp();
+            await loadAvailableStudents({ silent: true });
             break;
         }
 
@@ -2644,6 +2768,8 @@ document.addEventListener('click', async (event) => {
 
         case 'skills-pick-role':
             state.dosen.skillsModal.roleId = Number(actionEl.dataset.roleId);
+            state.dosen.skillsPage.roleId = Number(actionEl.dataset.roleId);
+            state.dosen.skillsPage.editingSkillId = null;
             renderApp();
             break;
 
@@ -2651,8 +2777,112 @@ document.addEventListener('click', async (event) => {
             await executeDosenAddSkill();
             break;
 
+        case 'skills-start-edit': {
+            const skillId = Number(actionEl.dataset.skillId);
+            const activeRoleId = state.dosen.skillsPage.roleId || state.dosen.roles[0]?.id;
+            const roleObj = state.dosen.roles.find((r) => Number(r.id) === Number(activeRoleId)) || state.dosen.roles[0];
+            const skillObj = (roleObj?.skills || []).find((s) => Number(s.id) === skillId);
+            if (!skillObj) break;
+            state.dosen.skillsPage.editingSkillId = skillObj.id;
+            state.dosen.skillsPage.editingSkillName = skillObj.name || '';
+            state.dosen.skillsPage.editingRoleId = Number(skillObj.role_id || roleObj.id);
+            renderApp();
+            break;
+        }
+
+        case 'skills-cancel-edit':
+            state.dosen.skillsPage.editingSkillId = null;
+            state.dosen.skillsPage.editingSkillName = '';
+            state.dosen.skillsPage.editingRoleId = null;
+            renderApp();
+            break;
+
+        case 'skills-save-edit':
+            await executeDosenUpdateSkill();
+            break;
+
+        case 'skills-open-delete':
+            state.modal = {
+                type: 'dosen-confirm-delete-skill',
+                skillId: Number(actionEl.dataset.skillId),
+                skillName: actionEl.dataset.skillName || '',
+            };
+            renderApp();
+            break;
+
+        case 'skills-confirm-delete':
+            state.modal = null;
+            await executeDosenDeleteSkill(Number(actionEl.dataset.skillId));
+            break;
+
         case 'skills-delete-item':
             await executeDosenDeleteSkill(Number(actionEl.dataset.skillId));
+            break;
+
+        // --- Custom Team & Member Management Actions ---
+        case 'team-open-create-custom': {
+            const scope = actionEl.dataset.scope || (String(state.user?.user_role || '').toLowerCase() === 'assistant' ? 'asprak' : 'dosen');
+            state.teamManage.customForm = {
+                name: '',
+                supervisor_id: '',
+                selectedStudentId: '',
+                selectedRoleId: '',
+                members: [],
+                saving: false,
+            };
+            state.modal = { type: 'create-custom-team', scope };
+            renderApp();
+            await loadAvailableStudents({ silent: true });
+            break;
+        }
+
+        case 'custom-team-add-draft-member':
+            addDraftCustomTeamMember();
+            break;
+
+        case 'custom-team-remove-draft-member': {
+            const idx = Number(actionEl.dataset.index);
+            state.teamManage.customForm.members.splice(idx, 1);
+            renderApp();
+            break;
+        }
+
+        case 'custom-team-submit':
+            await executeCreateCustomTeam(actionEl.dataset.scope || 'dosen');
+            break;
+
+        case 'team-add-member':
+            await executeAddTeamMember(Number(actionEl.dataset.teamId));
+            break;
+
+        case 'team-remove-member':
+            await executeRemoveTeamMember(Number(actionEl.dataset.teamId), Number(actionEl.dataset.userId));
+            break;
+
+        case 'team-detail-done':
+            await executeTeamDetailDone(
+                Number(actionEl.dataset.teamId),
+                actionEl.dataset.scope || (String(state.user?.user_role || '').toLowerCase() === 'assistant' ? 'asprak' : 'dosen')
+            );
+            break;
+
+        // --- Audit Log Actions ---
+        case 'audit-refresh':
+            await loadAuditLogs(true);
+            break;
+
+        case 'audit-page': {
+            const pg = Number(actionEl.dataset.page || 1);
+            if (pg >= 1 && pg !== state.dosen.auditLogs.page) {
+                state.dosen.auditLogs.page = pg;
+                await loadAuditLogs(true);
+            }
+            break;
+        }
+
+        case 'audit-open-detail':
+            state.modal = { type: 'audit-log-detail' };
+            await loadAuditLogDetail(Number(actionEl.dataset.logId));
             break;
 
         case 'dosen-open-terms-modal': {
@@ -2711,6 +2941,8 @@ document.addEventListener('click', async (event) => {
         case 'close-modal': {
             const nextTab = actionEl.dataset.nextTab;
             state.modal = null;
+            state.teamManage.selectedStudentId = '';
+            state.teamManage.selectedRoleId = '';
             renderApp();
             if (nextTab) {
                 await navigateToTab(nextTab);
@@ -2724,6 +2956,8 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         if (state.modal) {
             state.modal = null;
+            state.teamManage.selectedStudentId = '';
+            state.teamManage.selectedRoleId = '';
             renderApp();
         } else if (state.profileDropdownOpen || state.profiling.openRoleDropdown || state.complaint.dropdownOpen) {
             state.profileDropdownOpen = false;
@@ -3721,11 +3955,18 @@ async function executeDosenDeleteTeam(teamId) {
         await deleteTeam(teamId);
         state.dosen.mobileSubpage = null;
         state.dosen.deleteTeamTarget = null;
-        await loadDosenData(true);
+        state.dosen.selectedTeamId = null;
+        state.asprak.mobileSubpage = null;
+        state.asprak.selectedTeamId = null;
+        if (String(state.user?.user_role || '').toLowerCase() === 'assistant') {
+            await loadAsprakData(true);
+        } else {
+            await loadDosenData(true);
+        }
         state.modal = {
             type: 'green-alert',
             title: 'Tim Dihapus',
-            subtitle: 'Tim khusus berhasil dihapus dan anggotanya dikembalikan ke daftar reguler.',
+            subtitle: 'Tim berhasil dihapus dan anggotanya dikembalikan ke daftar belum bertim.',
             buttonLabel: 'Oke',
         };
     } catch (error) {
@@ -3797,16 +4038,17 @@ async function executeDosenArchiveSelected() {
 }
 
 async function executeDosenAddSkill() {
-    const sm = state.dosen.skillsModal;
-    const name = String(sm.newSkillName || '').trim();
-    const roleId = sm.roleId || state.dosen.roles[0]?.id;
+    const isPage = state.activeTab === 'dosen-skills';
+    const holder = isPage ? state.dosen.skillsPage : state.dosen.skillsModal;
+    const name = String(holder.newSkillName || '').trim();
+    const roleId = holder.roleId || state.dosen.roles[0]?.id;
     if (!name || !roleId) return;
 
-    sm.saving = true;
+    holder.saving = true;
     renderApp();
     try {
         await createSkill({ role_id: Number(roleId), name });
-        sm.newSkillName = '';
+        holder.newSkillName = '';
         await loadDosenData(true);
     } catch (error) {
         state.modal = {
@@ -3816,7 +4058,38 @@ async function executeDosenAddSkill() {
             buttonLabel: 'Oke',
         };
     } finally {
-        sm.saving = false;
+        holder.saving = false;
+        renderApp();
+    }
+}
+
+async function executeDosenUpdateSkill() {
+    const sp = state.dosen.skillsPage;
+    const skillId = sp.editingSkillId;
+    const name = String(sp.editingSkillName || '').trim();
+    const roleId = sp.editingRoleId;
+    if (!skillId || !name) return;
+
+    sp.saving = true;
+    renderApp();
+    try {
+        await updateSkill(skillId, {
+            name,
+            role_id: roleId ? Number(roleId) : undefined,
+        });
+        sp.editingSkillId = null;
+        sp.editingSkillName = '';
+        sp.editingRoleId = null;
+        await loadDosenData(true);
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Memperbarui Skillset',
+            subtitle: formatApiError(error, 'Tidak dapat memperbarui item skillset.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        sp.saving = false;
         renderApp();
     }
 }
@@ -3824,6 +4097,7 @@ async function executeDosenAddSkill() {
 async function executeDosenDeleteSkill(skillId) {
     if (!skillId) return;
     state.dosen.skillsModal.saving = true;
+    state.dosen.skillsPage.saving = true;
     renderApp();
     try {
         await deleteSkill(skillId);
@@ -3837,6 +4111,322 @@ async function executeDosenDeleteSkill(skillId) {
         };
     } finally {
         state.dosen.skillsModal.saving = false;
+        state.dosen.skillsPage.saving = false;
+        renderApp();
+    }
+}
+
+async function loadAvailableStudents({ silent = false } = {}) {
+    if (!silent) {
+        state.teamManage.loadingAvailable = true;
+        renderApp();
+    }
+    try {
+        const res = await fetchAvailableStudents();
+        state.teamManage.availableStudents = Array.isArray(res?.data) ? res.data : [];
+    } catch {
+        state.teamManage.availableStudents = [];
+    } finally {
+        state.teamManage.loadingAvailable = false;
+        renderApp();
+    }
+}
+
+function upsertTeamInState(updatedTeam) {
+    if (!updatedTeam || !updatedTeam.id) return;
+    const tid = Number(updatedTeam.id);
+    if (Array.isArray(state.dosen.teams)) {
+        const idx = state.dosen.teams.findIndex((t) => Number(t.id) === tid);
+        if (idx >= 0) {
+            state.dosen.teams[idx] = updatedTeam;
+        }
+    }
+    if (Array.isArray(state.asprak.teams)) {
+        const idx = state.asprak.teams.findIndex((t) => Number(t.id) === tid);
+        if (idx >= 0) {
+            state.asprak.teams[idx] = updatedTeam;
+        }
+    }
+}
+
+function isValidPendingTeamMember(teamId, scope) {
+    const selectedStudentId = String(state.teamManage.selectedStudentId || '').trim();
+    const selectedRoleId = String(state.teamManage.selectedRoleId || '').trim();
+    if (!teamId || !selectedStudentId || !selectedRoleId) {
+        return false;
+    }
+
+    const isAsprak = scope === 'asprak' || String(state.user?.user_role || '').toLowerCase() === 'assistant';
+    const teams = isAsprak ? state.asprak.teams : state.dosen.teams;
+    const roles = isAsprak ? state.asprak.roles : state.dosen.roles;
+
+    const team = (teams || []).find((t) => Number(t.id) === Number(teamId));
+    if (!team) return false;
+
+    const members = Array.isArray(team.members) ? team.members : [];
+    if (members.length >= 5) return false;
+
+    const studentExists = (state.teamManage.availableStudents || []).some(
+        (s) => Number(s.user_id) === Number(selectedStudentId)
+    );
+    if (!studentExists) return false;
+
+    const pickedRole = (roles || []).find((r) => Number(r.id) === Number(selectedRoleId));
+    if (!pickedRole) return false;
+
+    const pickedCode = String(pickedRole.code || '').toUpperCase();
+    const hasPm = members.some((m) => m.role && normalizeRoleCode(m.role.code || m.role.name) === 'PM');
+
+    if (members.length === 4 && pickedCode === 'PM') {
+        return false;
+    }
+    if (team.team_type === 'internal' && hasPm && pickedCode === 'PM') {
+        return false;
+    }
+
+    return true;
+}
+
+function closeTeamDetailView() {
+    state.modal = null;
+    state.dosen.selectedTeamId = null;
+    state.dosen.mobileSubpage = null;
+    state.asprak.selectedTeamId = null;
+    state.asprak.mobileSubpage = null;
+    state.teamManage.selectedStudentId = '';
+    state.teamManage.selectedRoleId = '';
+}
+
+async function executeTeamDetailDone(teamId, scope = 'dosen') {
+    if (state.teamManage.busy) return;
+
+    if (!isValidPendingTeamMember(teamId, scope)) {
+        closeTeamDetailView();
+        renderApp();
+        return;
+    }
+
+    state.teamManage.busy = true;
+    renderApp();
+    try {
+        const res = await addTeamMember(teamId, {
+            user_id: Number(state.teamManage.selectedStudentId),
+            role_id: Number(state.teamManage.selectedRoleId),
+        });
+        if (res?.data) {
+            upsertTeamInState(res.data);
+        }
+        closeTeamDetailView();
+        renderApp();
+
+        if (String(state.user?.user_role || '').toLowerCase() === 'assistant') {
+            await Promise.allSettled([loadAsprakData(true, true), loadAvailableStudents({ silent: true })]);
+        } else {
+            await Promise.allSettled([loadDosenData(true, true), loadAvailableStudents({ silent: true })]);
+        }
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menambah Anggota',
+            subtitle: formatApiError(error, 'Tidak dapat menambahkan anggota ke kelompok ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.teamManage.busy = false;
+        renderApp();
+    }
+}
+
+function addDraftCustomTeamMember() {
+    const cf = state.teamManage.customForm;
+    const studentId = Number(cf.selectedStudentId);
+    if (!studentId || cf.members.length >= 5) return;
+
+    const student = state.teamManage.availableStudents.find((s) => Number(s.user_id) === studentId);
+    if (!student) return;
+    if (cf.members.some((m) => Number(m.user_id) === studentId)) return;
+
+    const isAsprak = String(state.user?.user_role || '').toLowerCase() === 'assistant';
+    const roles = isAsprak ? (state.asprak.roles || []) : (state.dosen.roles || []);
+    const pickedRole = cf.selectedRoleId ? roles.find((r) => Number(r.id) === Number(cf.selectedRoleId)) : null;
+    const effectiveCode = String(pickedRole?.code || student.effective_role_code || '').toUpperCase();
+
+    const hasPm = cf.members.some((m) => String(m.role_code || '').toUpperCase() === 'PM');
+    if (cf.members.length === 4 && (!effectiveCode || effectiveCode === '-' || effectiveCode === 'PM')) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Role Anggota Ke-5 Tidak Valid',
+            subtitle: 'Anggota ke-5 pada tim harus memiliki role selain Project Manager (PM). Pilih role UIUX/FE/BE.',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
+
+    if (effectiveCode === 'PM' && hasPm) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'PM Sudah Ada',
+            subtitle: 'Tim hanya boleh memiliki maksimal 1 Project Manager (PM).',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
+
+    cf.members.push({
+        user_id: student.user_id,
+        name: student.name || student.email,
+        nim: student.nim || '-',
+        role_id: pickedRole ? Number(pickedRole.id) : null,
+        role_code: effectiveCode && effectiveCode !== '-' ? effectiveCode : null,
+    });
+    cf.selectedStudentId = '';
+    cf.selectedRoleId = '';
+    renderApp();
+}
+
+async function executeCreateCustomTeam(scope = 'dosen') {
+    const cf = state.teamManage.customForm;
+    cf.saving = true;
+    renderApp();
+    try {
+        const payload = {
+            name: String(cf.name || '').trim() || null,
+            supervisor_id: cf.supervisor_id ? Number(cf.supervisor_id) : null,
+            members: cf.members.map((m) => (m.role_id ? { user_id: m.user_id, role_id: m.role_id } : { user_id: m.user_id })),
+        };
+        const res = await createCustomTeam(payload);
+        if (scope === 'asprak') {
+            await loadAsprakData(true, true);
+        } else {
+            await loadDosenData(true, true);
+        }
+        await loadAvailableStudents({ silent: true });
+        state.modal = {
+            type: 'green-alert',
+            title: 'Tim Custom Dibuat!',
+            subtitle: res?.message || 'Tim custom berhasil dibuat.',
+            buttonLabel: 'Oke',
+        };
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Membuat Tim Custom',
+            subtitle: formatApiError(error, 'Periksa kembali data tim dan anggota yang dipilih.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        cf.saving = false;
+        renderApp();
+    }
+}
+
+async function executeAddTeamMember(teamId) {
+    if (!teamId || !state.teamManage.selectedStudentId || state.teamManage.busy) return;
+    state.teamManage.busy = true;
+    renderApp();
+    try {
+        const payload = {
+            user_id: Number(state.teamManage.selectedStudentId),
+        };
+        if (state.teamManage.selectedRoleId) {
+            payload.role_id = Number(state.teamManage.selectedRoleId);
+        }
+        const res = await addTeamMember(teamId, payload);
+        state.teamManage.selectedStudentId = '';
+        state.teamManage.selectedRoleId = '';
+        if (res?.data) {
+            upsertTeamInState(res.data);
+        }
+
+        if (String(state.user?.user_role || '').toLowerCase() === 'assistant') {
+            await Promise.allSettled([loadAsprakData(true, true), loadAvailableStudents({ silent: true })]);
+        } else {
+            await Promise.allSettled([loadDosenData(true, true), loadAvailableStudents({ silent: true })]);
+        }
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menambah Anggota',
+            subtitle: formatApiError(error, 'Tidak dapat menambahkan anggota ke kelompok ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.teamManage.busy = false;
+        renderApp();
+    }
+}
+
+async function executeRemoveTeamMember(teamId, userId) {
+    if (!teamId || !userId || state.teamManage.busy) return;
+    state.teamManage.busy = true;
+    renderApp();
+    try {
+        const res = await removeTeamMember(teamId, userId);
+        if (res?.data) {
+            upsertTeamInState(res.data);
+        }
+        if (String(state.user?.user_role || '').toLowerCase() === 'assistant') {
+            await Promise.allSettled([loadAsprakData(true, true), loadAvailableStudents({ silent: true })]);
+        } else {
+            await Promise.allSettled([loadDosenData(true, true), loadAvailableStudents({ silent: true })]);
+        }
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Gagal Menghapus Anggota',
+            subtitle: formatApiError(error, 'Tidak dapat mengeluarkan anggota dari kelompok ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        state.teamManage.busy = false;
+        renderApp();
+    }
+}
+
+async function loadAuditLogs(force = false) {
+    const al = state.dosen.auditLogs;
+    if (al.loading || (al.loaded && !force)) return;
+    al.loading = true;
+    al.error = '';
+    renderApp();
+    try {
+        const res = await fetchAuditLogs({
+            search: al.search || undefined,
+            actor_role: al.actorRole || undefined,
+            module: al.module || undefined,
+            page: al.page || 1,
+            per_page: 15,
+        });
+        al.items = Array.isArray(res?.data) ? res.data : [];
+        al.meta = res?.meta || al.meta;
+        al.loaded = true;
+    } catch (error) {
+        al.error = formatApiError(error, 'Gagal memuat audit log.');
+    } finally {
+        al.loading = false;
+        renderApp();
+    }
+}
+
+async function loadAuditLogDetail(logId) {
+    const al = state.dosen.auditLogs;
+    al.detailLoading = true;
+    al.detail = null;
+    renderApp();
+    try {
+        const res = await fetchAuditLogDetail(logId);
+        al.detail = res?.data || null;
+    } catch (error) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Akses Audit Log Ditolak',
+            subtitle: formatApiError(error, 'Tidak dapat membuka detail audit log ini.'),
+            buttonLabel: 'Oke',
+        };
+    } finally {
+        al.detailLoading = false;
         renderApp();
     }
 }

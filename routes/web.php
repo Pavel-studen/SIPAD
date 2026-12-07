@@ -12,6 +12,7 @@ use App\Http\Controllers\SpecialTeamController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\TeamController;
 use App\Models\AppSetting;
+use App\Models\AuditLog;
 use App\Models\Complaint;
 use App\Models\Project;
 use App\Models\Role;
@@ -114,6 +115,10 @@ Route::get('/master-admin', function () {
     return view('student.portal', ['initialSection' => 'master-admin']);
 })->name('master-admin.dashboard');
 
+Route::get('/master-admin/audit-log', function () {
+    return view('student.portal', ['initialSection' => 'dosen-audit-logs']);
+})->name('master-admin.audit-log');
+
 Route::get('/dosen', function () {
     return view('student.portal', ['initialSection' => 'dosen-control']);
 })->name('dosen.dashboard');
@@ -121,6 +126,18 @@ Route::get('/dosen', function () {
 Route::get('/dosen/control', function () {
     return view('student.portal', ['initialSection' => 'dosen-control']);
 })->name('dosen.control');
+
+Route::get('/dosen/skills', function () {
+    return view('student.portal', ['initialSection' => 'dosen-skills']);
+})->name('dosen.skills');
+
+Route::get('/dosen/skillset', function () {
+    return view('student.portal', ['initialSection' => 'dosen-skills']);
+})->name('dosen.skillset');
+
+Route::get('/dosen/audit-log', function () {
+    return view('student.portal', ['initialSection' => 'dosen-audit-logs']);
+})->name('dosen.audit-log');
 
 Route::get('/dosen/user', function () {
     return view('student.portal', ['initialSection' => 'dosen-user']);
@@ -592,6 +609,65 @@ if (app()->environment('local', 'testing')) {
                 );
 
                 StudentRoleEvaluation::where('user_id', $freshStudent->id)->delete();
+
+                // Sample audit log entries across staff hierarchy for local inspection
+                $sampleAuditRows = [
+                    [
+                        'action' => 'user.initiate_lecturer',
+                        'module' => 'user',
+                        'actor' => $masterAdmin,
+                        'role' => UserRole::Admin,
+                        'description' => 'Menginisiasi akun dosen pengampu Dr. Ir. Budi Santoso, M.T.',
+                        'target_type' => 'User',
+                        'target_id' => $lecturer->id,
+                    ],
+                    [
+                        'action' => 'setting.update',
+                        'module' => 'setting',
+                        'actor' => $lecturer,
+                        'role' => UserRole::Lecturer,
+                        'description' => 'Memperbarui jadwal pendaftaran dan rilis tim PAD.',
+                        'target_type' => 'AppSetting',
+                        'target_id' => 1,
+                    ],
+                    [
+                        'action' => 'evaluation.verify',
+                        'module' => 'evaluation',
+                        'actor' => $practitioner,
+                        'role' => UserRole::Practitioner,
+                        'description' => 'Memverifikasi portofolio mahasiswa pada evaluasi peran.',
+                        'target_type' => 'StudentRoleEvaluation',
+                        'target_id' => 1,
+                    ],
+                    [
+                        'action' => 'project.update',
+                        'module' => 'project',
+                        'actor' => $assistant,
+                        'role' => UserRole::Assistant,
+                        'description' => 'Memperbarui metadata proyek Sistem Informasi Proyek Aplikasi Dasar (Demo).',
+                        'target_type' => 'Project',
+                        'target_id' => $demoTeam->id,
+                    ],
+                ];
+
+                foreach ($sampleAuditRows as $row) {
+                    AuditLog::updateOrCreate(
+                        [
+                            'actor_id' => $row['actor']->id,
+                            'action' => $row['action'],
+                            'description' => $row['description'],
+                        ],
+                        [
+                            'actor_name' => $row['actor']->name,
+                            'actor_email' => $row['actor']->email,
+                            'actor_role' => $row['role']->value,
+                            'actor_role_level' => $row['role']->hierarchyLevel(),
+                            'module' => $row['module'],
+                            'target_type' => $row['target_type'],
+                            'target_id' => $row['target_id'],
+                        ]
+                    );
+                }
             });
 
             return response()->json([

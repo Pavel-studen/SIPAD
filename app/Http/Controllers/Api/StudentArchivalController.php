@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -141,6 +142,17 @@ class StudentArchivalController extends Controller
                 ], 422);
             }
 
+            AuditLogService::record(
+                $request,
+                'archival.archive',
+                'archival',
+                "Mengarsipkan {$result} akun mahasiswa.",
+                [
+                    'target_type' => 'User',
+                    'new_values' => ['archived_user_ids' => $userIds, 'archived_count' => $result],
+                ]
+            );
+
             return response()->json([
                 'status' => 'success',
                 'message' => "Sebanyak {$result} akun mahasiswa berhasil diarsipkan.",
@@ -176,6 +188,17 @@ class StudentArchivalController extends Controller
                     ->where('status', 'archived')
                     ->update(['status' => 'active']);
             });
+
+            AuditLogService::record(
+                $request,
+                'archival.unarchive',
+                'archival',
+                "Memulihkan {$affected} akun mahasiswa dari arsip.",
+                [
+                    'target_type' => 'User',
+                    'new_values' => ['restored_user_ids' => $userIds, 'restored_count' => $affected],
+                ]
+            );
 
             return response()->json([
                 'status' => 'success',

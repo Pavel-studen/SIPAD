@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Complaint;
 use App\Models\User;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -251,6 +252,23 @@ class ComplaintController extends Controller
         $complaint->save();
 
         $complaint->load(['reporter.studentProfile', 'reported.studentProfile', 'team', 'reviewer']);
+
+        AuditLogService::record(
+            $request,
+            'complaint.review',
+            'complaint',
+            "Menandai tiket pengaduan #{$complaint->id} telah ditinjau.",
+            [
+                'target_type' => 'Complaint',
+                'target_id' => $complaint->id,
+                'target_user' => $complaint->reported,
+                'new_values' => [
+                    'complaint_id' => $complaint->id,
+                    'team_id' => $complaint->team_id,
+                    'reviewed_at' => $complaint->reviewed_at?->toISOString(),
+                ],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',

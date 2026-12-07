@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\Skill;
 use App\Models\StudentRoleEvaluation;
 use App\Models\User;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -288,6 +289,22 @@ class EvaluationController extends Controller
 
         $evaluation->load(['finalRole', 'updater']);
 
+        AuditLogService::record(
+            $request,
+            'evaluation.verify',
+            'evaluation',
+            "Memverifikasi profil & evaluasi mahasiswa {$student->name}.",
+            [
+                'target_type' => 'StudentRoleEvaluation',
+                'target_id' => $evaluation->id,
+                'target_user' => $student,
+                'new_values' => [
+                    'final_role_id' => $evaluation->final_role_id,
+                    'evaluation_note' => $evaluation->evaluation_note,
+                ],
+            ]
+        );
+
         return response()->json([
             'status' => 'success',
             'message' => 'Profil mahasiswa berhasil diverifikasi.',
@@ -336,9 +353,24 @@ class EvaluationController extends Controller
         }
 
         $evaluation = StudentRoleEvaluation::firstOrNew(['user_id' => $student->id]);
+        $oldNote = $evaluation->evaluation_note;
         $evaluation->evaluation_note = $note;
         $evaluation->updated_by = $request->user()->id;
         $evaluation->save();
+
+        AuditLogService::record(
+            $request,
+            'evaluation.update_note',
+            'evaluation',
+            "Menyimpan catatan evaluasi portofolio untuk mahasiswa {$student->name}.",
+            [
+                'target_type' => 'StudentRoleEvaluation',
+                'target_id' => $evaluation->id,
+                'target_user' => $student,
+                'old_values' => ['evaluation_note' => $oldNote],
+                'new_values' => ['evaluation_note' => $evaluation->evaluation_note],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -388,6 +420,7 @@ class EvaluationController extends Controller
             ], 422);
         }
 
+        $oldFinalRoleId = $evaluation->final_role_id;
         $evaluation->final_role_id = $validated['final_role_id'];
         $evaluation->is_overridden = true;
         if ($request->has('note') || $request->has('evaluation_note')) {
@@ -404,6 +437,23 @@ class EvaluationController extends Controller
         }
 
         $evaluation->load(['recommendedRole', 'finalRole', 'updater']);
+
+        AuditLogService::record(
+            $request,
+            'evaluation.override',
+            'evaluation',
+            "Melakukan manual override role mahasiswa {$student->name} menjadi {$evaluation->finalRole?->code}.",
+            [
+                'target_type' => 'StudentRoleEvaluation',
+                'target_id' => $evaluation->id,
+                'target_user' => $student,
+                'old_values' => ['final_role_id' => $oldFinalRoleId],
+                'new_values' => [
+                    'final_role_id' => $evaluation->final_role_id,
+                    'final_role_code' => $evaluation->finalRole?->code,
+                ],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -470,12 +520,27 @@ class EvaluationController extends Controller
             ], 422);
         }
 
+        $oldFinalRoleId = $evaluation->final_role_id;
         $evaluation->final_role_id = $evaluation->recommended_role_id;
         $evaluation->is_overridden = false;
         $evaluation->updated_by = $request->user()->id;
         $evaluation->save();
 
         $evaluation->load(['recommendedRole', 'finalRole', 'updater']);
+
+        AuditLogService::record(
+            $request,
+            'evaluation.reset',
+            'evaluation',
+            "Mereset final role mahasiswa {$student->name} ke rekomendasi sistem ({$evaluation->finalRole?->code}).",
+            [
+                'target_type' => 'StudentRoleEvaluation',
+                'target_id' => $evaluation->id,
+                'target_user' => $student,
+                'old_values' => ['final_role_id' => $oldFinalRoleId],
+                'new_values' => ['final_role_id' => $evaluation->final_role_id],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -554,6 +619,17 @@ class EvaluationController extends Controller
         $message = $lockStatus
             ? 'Seluruh evaluasi peran mahasiswa berhasil dikunci.'
             : 'Seluruh evaluasi peran mahasiswa berhasil dibuka kuncinya.';
+
+        AuditLogService::record(
+            $request,
+            $lockStatus ? 'evaluation.lock_all' : 'evaluation.unlock_all',
+            'evaluation',
+            $message." ({$affected} data).",
+            [
+                'target_type' => 'StudentRoleEvaluation',
+                'new_values' => ['is_locked' => $lockStatus, 'affected_rows' => $affected],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',

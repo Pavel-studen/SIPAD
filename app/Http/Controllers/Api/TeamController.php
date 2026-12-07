@@ -6,10 +6,13 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\Project;
+use App\Models\Role;
 use App\Models\StudentProfile;
+use App\Models\StudentRoleEvaluation;
 use App\Models\Team;
 use App\Models\User;
 use App\Rules\NimFormat;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,6 +21,24 @@ use Illuminate\Validation\Rule;
 
 class TeamController extends Controller
 {
+    /**
+     * Standard relations to eager load when formatting teams.
+     *
+     * @return list<string>
+     */
+    protected function teamRelations(): array
+    {
+        return [
+            'supervisorUser',
+            'project.owner',
+            'members.user',
+            'members.evaluation.finalRole',
+            'members.evaluation.recommendedRole',
+            'members.role1',
+            'members.role2',
+        ];
+    }
+
     /**
      * Get list of all teams, their members, and projects.
      * Filtered by supervisor = auth()->id() if user is an Assistant (Asprak).
@@ -28,13 +49,7 @@ class TeamController extends Controller
         $userRole = $user->user_role instanceof UserRole ? $user->user_role->value : (string) $user->user_role;
         $normalized = UserRole::normalize($userRole);
 
-        $query = Team::with([
-            'supervisorUser',
-            'project.owner',
-            'members.user',
-            'members.evaluation.finalRole',
-            'members.role1',
-        ]);
+        $query = Team::with($this->teamRelations());
 
         // Asprak only sees teams they supervise
         if ($normalized === UserRole::Assistant->value) {
@@ -45,6 +60,10 @@ class TeamController extends Controller
 
         if ($request->filled('team_type')) {
             $query->where('team_type', $request->input('team_type'));
+        }
+
+        if ($request->has('is_custom') && $request->input('is_custom') !== null && $request->input('is_custom') !== '') {
+            $query->where('is_custom', filter_var($request->input('is_custom'), FILTER_VALIDATE_BOOLEAN));
         }
 
         if ($request->has('is_locked') && $request->input('is_locked') !== null && $request->input('is_locked') !== '') {
@@ -65,13 +84,7 @@ class TeamController extends Controller
      */
     public function show(Request $request, int $teamId): JsonResponse
     {
-        $team = Team::with([
-            'supervisorUser',
-            'project.owner',
-            'members.user',
-            'members.evaluation.finalRole',
-            'members.role1',
-        ])->find($teamId);
+        $team = Team::with($this->teamRelations())->find($teamId);
 
         if (! $team) {
             return response()->json([
@@ -106,13 +119,511 @@ class TeamController extends Controller
     }
 
     /**
+     * Get active students who do not belong to any team yet (for dropdowns).
+     */
+    public function availableStudents(Request $request): JsonResponse
+    {
+        $query = User::where('user_role', UserRole::Student->value)
+            ->where('status', 'active')
+            ->where(function ($q) {
+                $q->whereDoesntHave('studentProfile')
+                    ->orWhereHas('studentProfile', fn ($sp) => $sp->whereNull('team_id'));
+            })
+            ->with([
+                'studentProfile.role1',
+                'studentProfile.role2',
+                'evaluation.finalRole',
+                'evaluation.recommendedRole',
+            ]);
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhereHas('studentProfile', fn ($sp) => $sp->where('nim', 'like', "%{$search}%"));
+            });
+        }
+
+        $students = $query->orderBy('name', 'asc')->get();
+
+        $data = $students->map(function (User $student): array {
+            $profile = $student->studentProfile;
+            $r1 = $profile?->role1;
+            $r2 = $profile?->role2;
+            $finalRole = $student->evaluation?->finalRole
+                ?? $student->evaluation?->recommendedRole
+                ?? $r1;
+
+            $nim = $profile?->nim ?: '-';
+            $r1Code = $r1?->code ? strtoupper($r1->code) : '-';
+            $r2Code = $r2?->code ? strtoupper($r2->code) : '-';
+            $displayName = $student->name ?: $student->email;
+
+            return [
+                'user_id' => $student->id,
+                'name' => $student->name,
+                'email' => $student->email,
+                'nim' => $profile?->nim,
+                'is_bypass' => (bool) ($profile?->is_bypass ?? false),
+                'role_1' => $r1 ? [
+                    'id' => $r1->id,
+                    'code' => $r1->code,
+                    'name' => $r1->name,
+                ] : null,
+                'role_2' => $r2 ? [
+                    'id' => $r2->id,
+                    'code' => $r2->code,
+                    'name' => $r2->name,
+                ] : null,
+                'final_role' => $finalRole ? [
+                    'id' => $finalRole->id,
+                    'code' => $finalRole->code,
+                    'name' => $finalRole->name,
+                ] : null,
+                'role_1_code' => $r1Code,
+                'role_2_code' => $r2Code,
+                'effective_role_code' => $finalRole?->code ? strtoupper($finalRole->code) : '-',
+                'display_label' => sprintf('%s - %s (%s/%s)', $displayName, $nim, $r1Code, $r2Code),
+            ];
+        })->values();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Daftar mahasiswa yang belum memiliki tim berhasil diambil.',
+            'data' => $data,
+        ]);
+    }
+
+    /**
+     * Create a custom team (empty from 0, or with up to 5 initial unassigned students).
+     * Accessible by Dosen, Master Admin, and Asisten Praktikum.
+     */
+    public function storeCustom(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:128'],
+            'team_name' => ['nullable', 'string', 'max:128'],
+            'supervisor_id' => ['nullable', 'integer', 'exists:users,id'],
+            'members' => ['nullable', 'array', 'max:5'],
+        ], [
+            'members.max' => 'Jumlah anggota awal maksimal adalah 5 mahasiswa.',
+            'supervisor_id.exists' => 'Pembimbing yang dipilih tidak ditemukan.',
+        ]);
+
+        $actor = $request->user();
+        $actorRole = $actor->user_role instanceof UserRole ? $actor->user_role->value : (string) $actor->user_role;
+        $normalizedActorRole = UserRole::normalize($actorRole);
+
+        // Resolve supervisor
+        $supervisorId = $validated['supervisor_id'] ?? null;
+        if ($normalizedActorRole === UserRole::Assistant->value) {
+            $supervisorId = $actor->id;
+        } elseif ($supervisorId !== null) {
+            $supervisor = User::find($supervisorId);
+            $supRole = $supervisor?->user_role instanceof UserRole
+                ? $supervisor->user_role->value
+                : (string) ($supervisor?->user_role ?? '');
+            $normalizedSupRole = UserRole::normalize($supRole);
+            if (! $supervisor || $supervisor->status !== 'active' || ! in_array($normalizedSupRole, [UserRole::Assistant->value, UserRole::Lecturer->value], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'User yang dipilih bukan Asisten Praktikum atau Dosen aktif.',
+                ], 422);
+            }
+        }
+
+        // Normalize and validate optional initial members
+        $rawMembers = (array) ($request->input('members') ?? []);
+        $resolvedMembers = [];
+        $seenUserIds = [];
+
+        foreach ($rawMembers as $idx => $item) {
+            $memberUserId = null;
+            $explicitRoleId = null;
+
+            if (is_numeric($item)) {
+                $memberUserId = (int) $item;
+            } elseif (is_array($item) && ! empty($item['user_id'])) {
+                $memberUserId = (int) $item['user_id'];
+                $explicitRoleId = ! empty($item['role_id']) ? (int) $item['role_id'] : null;
+            }
+
+            if (! $memberUserId) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Format data anggota tidak valid.',
+                ], 422);
+            }
+
+            if (in_array($memberUserId, $seenUserIds, true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Terdapat mahasiswa duplikat dalam daftar anggota.',
+                ], 422);
+            }
+            $seenUserIds[] = $memberUserId;
+
+            $student = User::with(['studentProfile.role1', 'evaluation.finalRole', 'evaluation.recommendedRole'])
+                ->find($memberUserId);
+
+            if (! $student || $student->status !== 'active') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Mahasiswa yang dipilih tidak ditemukan atau tidak aktif.',
+                ], 404);
+            }
+
+            $stRole = $student->user_role instanceof UserRole ? $student->user_role->value : (string) $student->user_role;
+            if (UserRole::normalize($stRole) !== UserRole::Student->value) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Hanya akun mahasiswa yang dapat ditambahkan sebagai anggota tim.',
+                ], 422);
+            }
+
+            if ($student->studentProfile && $student->studentProfile->team_id !== null) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Mahasiswa {$student->name} sudah tergabung dalam kelompok lain.",
+                ], 422);
+            }
+
+            $roleModel = null;
+            if ($explicitRoleId !== null) {
+                $roleModel = Role::find($explicitRoleId);
+                if (! $roleModel) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'Role yang dipilih untuk anggota tidak valid.',
+                    ], 422);
+                }
+            } else {
+                $roleModel = $student->evaluation?->finalRole
+                    ?? $student->evaluation?->recommendedRole
+                    ?? $student->studentProfile?->role1;
+            }
+
+            $resolvedMembers[] = [
+                'user' => $student,
+                'explicit_role_id' => $explicitRoleId,
+                'effective_role_code' => $roleModel?->code ? strtoupper($roleModel->code) : '',
+                'index' => $idx,
+            ];
+        }
+
+        // Enforce PM uniqueness & 5th-member non-PM rule
+        $pmCount = collect($resolvedMembers)
+            ->filter(fn (array $m): bool => $m['effective_role_code'] === 'PM')
+            ->count();
+
+        if ($pmCount > 1) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tim hanya boleh memiliki maksimal 1 Project Manager (PM).',
+            ], 422);
+        }
+
+        if (count($resolvedMembers) === 5) {
+            $fifthCode = $resolvedMembers[4]['effective_role_code'];
+            if ($fifthCode === '' || $fifthCode === 'PM') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Anggota ke-5 pada tim harus memiliki role selain Project Manager (PM).',
+                ], 422);
+            }
+        }
+
+        $rawName = trim((string) ($validated['name'] ?? $validated['team_name'] ?? ''));
+        $teamName = $rawName !== '' ? $rawName : null;
+
+        $team = DB::transaction(function () use ($teamName, $supervisorId, $resolvedMembers, $actor) {
+            $team = Team::create([
+                'team_type' => 'internal',
+                'is_custom' => true,
+                'name' => $teamName,
+                'is_locked' => false,
+                'supervisor' => $supervisorId,
+            ]);
+
+            foreach ($resolvedMembers as $item) {
+                /** @var User $student */
+                $student = $item['user'];
+                $explicitRoleId = $item['explicit_role_id'];
+
+                $profile = StudentProfile::firstOrNew(['user_id' => $student->id]);
+                $profile->team_id = $team->id;
+                $profile->is_bypass = false;
+
+                if ($explicitRoleId !== null) {
+                    if (! $profile->role_1_id) {
+                        $profile->role_1_id = $explicitRoleId;
+                    }
+                    $evaluation = StudentRoleEvaluation::firstOrNew(['user_id' => $student->id]);
+                    $evaluation->final_role_id = $explicitRoleId;
+                    $evaluation->updated_by = $actor->id;
+                    $evaluation->save();
+                }
+
+                $profile->save();
+            }
+
+            return $team;
+        });
+
+        $team->load($this->teamRelations());
+        $formatted = $this->formatTeamsCollection(collect([$team]))[0];
+
+        AuditLogService::record(
+            $request,
+            'team.create_custom',
+            'team',
+            'Membuat tim custom #'.$team->id.($teamName ? " ({$teamName})" : '').' dengan '.count($resolvedMembers).' anggota.',
+            [
+                'target_type' => 'Team',
+                'target_id' => $team->id,
+                'new_values' => [
+                    'team_id' => $team->id,
+                    'name' => $teamName,
+                    'supervisor_id' => $supervisorId,
+                    'member_user_ids' => array_map(fn ($m) => $m['user']->id, $resolvedMembers),
+                ],
+            ]
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Tim custom berhasil dibuat.',
+            'data' => $formatted,
+        ], 201);
+    }
+
+    /**
+     * Add an unassigned student to an existing team (supports up to 5 members; 5th cannot be PM).
+     */
+    public function addMember(Request $request, int $teamId): JsonResponse
+    {
+        $team = Team::with($this->teamRelations())->find($teamId);
+        if (! $team) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kelompok tidak ditemukan.',
+            ], 404);
+        }
+
+        $actor = $request->user();
+        $actorRole = $actor->user_role instanceof UserRole ? $actor->user_role->value : (string) $actor->user_role;
+        $normalizedActor = UserRole::normalize($actorRole);
+
+        if ($normalizedActor === UserRole::Assistant->value && (int) ($team->supervisor ?? 0) !== (int) $actor->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Anda hanya dapat mengelola anggota kelompok yang Anda bimbing.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'role_id' => ['nullable', 'integer', 'exists:roles,id'],
+        ], [
+            'user_id.required' => 'Mahasiswa wajib dipilih.',
+            'user_id.exists' => 'Mahasiswa yang dipilih tidak ditemukan.',
+            'role_id.exists' => 'Role yang dipilih tidak valid.',
+        ]);
+
+        $student = User::with(['studentProfile.role1', 'evaluation.finalRole', 'evaluation.recommendedRole'])
+            ->find((int) $validated['user_id']);
+
+        $studentRole = $student?->user_role instanceof UserRole ? $student->user_role->value : (string) ($student?->user_role ?? '');
+        if (! $student || $student->status !== 'active' || UserRole::normalize($studentRole) !== UserRole::Student->value) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Hanya mahasiswa aktif yang dapat ditambahkan ke dalam tim.',
+            ], 422);
+        }
+
+        if ($student->studentProfile && $student->studentProfile->team_id !== null) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Mahasiswa sudah tergabung dalam kelompok lain.',
+            ], 422);
+        }
+
+        $currentCount = $team->members->count();
+        if ($currentCount >= 5) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Jumlah anggota tim sudah mencapai batas maksimal (5 anggota).',
+            ], 422);
+        }
+
+        $incomingRole = ! empty($validated['role_id'])
+            ? Role::find((int) $validated['role_id'])
+            : ($student->evaluation?->finalRole
+                ?? $student->evaluation?->recommendedRole
+                ?? $student->studentProfile?->role1);
+
+        $incomingCode = strtoupper((string) ($incomingRole?->code ?? ''));
+
+        $existingPmCount = $team->members->filter(function ($member) {
+            $role = $member->evaluation?->finalRole
+                ?? $member->evaluation?->recommendedRole
+                ?? $member->role1;
+
+            return strtoupper((string) ($role?->code ?? '')) === 'PM';
+        })->count();
+
+        if ($currentCount === 4) {
+            if ($incomingCode === '') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Pilih role selain PM (UIUX/FE/BE) untuk menambahkan anggota ke-5.',
+                ], 422);
+            }
+            if ($incomingCode === 'PM') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Anggota ke-5 pada tim tidak diperbolehkan memiliki role Project Manager (PM). Pilih role selain PM (UIUX/FE/BE).',
+                ], 422);
+            }
+        }
+
+        if ($team->team_type === 'internal' && $incomingCode === 'PM' && $existingPmCount >= 1) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tim sudah memiliki Project Manager (PM). Tidak dapat menambahkan anggota PM lagi.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($team, $student, $validated, $actor) {
+            $profile = StudentProfile::firstOrNew(['user_id' => $student->id]);
+            $profile->team_id = $team->id;
+
+            if ($team->team_type === 'external') {
+                $profile->is_bypass = true;
+            }
+
+            if (! empty($validated['role_id'])) {
+                $roleId = (int) $validated['role_id'];
+                if (! $profile->role_1_id) {
+                    $profile->role_1_id = $roleId;
+                }
+                $evaluation = StudentRoleEvaluation::firstOrNew(['user_id' => $student->id]);
+                $evaluation->final_role_id = $roleId;
+                $evaluation->updated_by = $actor->id;
+                $evaluation->save();
+            }
+
+            $profile->save();
+        });
+
+        AuditLogService::record(
+            $request,
+            'team.add_member',
+            'team',
+            "Menambahkan mahasiswa {$student->name} ke Kelompok #{$team->id}.",
+            [
+                'target_type' => 'Team',
+                'target_id' => $team->id,
+                'target_user' => $student,
+                'new_values' => [
+                    'team_id' => $team->id,
+                    'role_code' => $incomingCode ?: null,
+                ],
+            ]
+        );
+
+        $team->refresh()->load($this->teamRelations());
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Anggota berhasil ditambahkan ke kelompok.',
+            'data' => $this->formatTeamsCollection(collect([$team]))[0],
+        ]);
+    }
+
+    /**
+     * Remove a student member from an existing team.
+     */
+    public function removeMember(Request $request, int $teamId, int $userId): JsonResponse
+    {
+        $team = Team::find($teamId);
+        if (! $team) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kelompok tidak ditemukan.',
+            ], 404);
+        }
+
+        $actor = $request->user();
+        $actorRole = $actor->user_role instanceof UserRole ? $actor->user_role->value : (string) $actor->user_role;
+        $normalizedActor = UserRole::normalize($actorRole);
+
+        if ($normalizedActor === UserRole::Assistant->value && (int) ($team->supervisor ?? 0) !== (int) $actor->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Anda hanya dapat mengelola anggota kelompok yang Anda bimbing.',
+            ], 403);
+        }
+
+        $profile = StudentProfile::with('user')
+            ->where('team_id', $team->id)
+            ->where('user_id', $userId)
+            ->first();
+
+        if (! $profile) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Mahasiswa tidak ditemukan pada kelompok ini.',
+            ], 404);
+        }
+
+        $student = $profile->user;
+
+        DB::transaction(function () use ($team, $profile) {
+            $profile->team_id = null;
+            if ($team->team_type === 'external') {
+                $profile->is_bypass = false;
+            }
+            $profile->save();
+        });
+
+        AuditLogService::record(
+            $request,
+            'team.remove_member',
+            'team',
+            'Mengeluarkan mahasiswa '.($student?->name ?? "ID {$userId}")." dari Kelompok #{$team->id}.",
+            [
+                'target_type' => 'Team',
+                'target_id' => $team->id,
+                'target_user' => $student,
+                'old_values' => [
+                    'team_id' => $team->id,
+                ],
+                'new_values' => [
+                    'team_id' => null,
+                ],
+            ]
+        );
+
+        $team->load($this->teamRelations());
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Anggota berhasil dikeluarkan dari kelompok.',
+            'data' => $this->formatTeamsCollection(collect([$team]))[0],
+        ]);
+    }
+
+    /**
      * Execute Auto-Grouping Engine (Fisher-Yates Shuffle) for regular students.
      * Forms balanced 4-member teams (PM, UIUX, FE, BE).
      */
     public function autoGroup(Request $request): JsonResponse
     {
-        // 1. Check if any regular teams are already locked
+        // 1. Check if any non-custom regular teams are already locked
         $hasLockedRegularTeams = Team::where('team_type', 'internal')
+            ->where('is_custom', false)
             ->where('is_locked', true)
             ->exists();
 
@@ -138,8 +649,9 @@ class TeamController extends Controller
             ], 422);
         }
 
-        // 2. Retrieve all eligible active regular students (is_bypass = false, final_role is set and locked)
+        // 2. Retrieve eligible active regular students not already in a custom team
         $students = StudentProfile::where('is_bypass', false)
+            ->whereDoesntHave('team', fn ($tq) => $tq->where('is_custom', true))
             ->whereHas('user', fn ($q) => $q->where('status', 'active'))
             ->whereHas('evaluation', function ($q) {
                 $q->whereNotNull('final_role_id')
@@ -172,7 +684,7 @@ class TeamController extends Controller
             };
         }
 
-        // 4. Determine number of complete teams that can be formed
+        // 4. Determine number of complete 4-member teams that can be formed
         $teamCount = min(count($arrayPm), count($arrayUiux), count($arrayFe), count($arrayBe));
 
         if ($teamCount === 0) {
@@ -190,8 +702,9 @@ class TeamController extends Controller
 
         // 6. Persistence in Database
         $createdTeams = DB::transaction(function () use ($teamCount, $arrayPm, $arrayUiux, $arrayFe, $arrayBe) {
-            // Reset any previous unlocked regular teams
+            // Reset any previous unlocked non-custom regular teams
             $existingUnlockedTeamIds = Team::where('team_type', 'internal')
+                ->where('is_custom', false)
                 ->where('is_locked', false)
                 ->pluck('id');
 
@@ -205,6 +718,7 @@ class TeamController extends Controller
             for ($i = 0; $i < $teamCount; $i++) {
                 $team = Team::create([
                     'team_type' => 'internal',
+                    'is_custom' => false,
                     'is_locked' => false,
                     'supervisor' => null,
                 ]);
@@ -226,13 +740,23 @@ class TeamController extends Controller
 
         $teamIds = collect($createdTeams)->pluck('id');
         $teamsWithRelations = Team::whereIn('id', $teamIds)
-            ->with([
-                'supervisorUser',
-                'project.owner',
-                'members.user',
-                'members.evaluation.finalRole',
-            ])
+            ->with($this->teamRelations())
             ->get();
+
+        AuditLogService::record(
+            $request,
+            'team.auto_group',
+            'team',
+            "Menjalankan Auto-Grouping Engine dan membentuk {$teamCount} tim reguler seimbang.",
+            [
+                'target_type' => 'Team',
+                'new_values' => [
+                    'teams_created_count' => $teamCount,
+                    'students_grouped_count' => $teamCount * 4,
+                    'remaining_students_count' => $remainingCount,
+                ],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -247,11 +771,12 @@ class TeamController extends Controller
     }
 
     /**
-     * Reset grouping results for regular teams (Ulangi / Reset Pembagian Tim).
+     * Reset grouping results for regular non-custom teams (Ulangi / Reset Pembagian Tim).
      */
     public function resetGrouping(Request $request): JsonResponse
     {
         $hasLockedRegularTeams = Team::where('team_type', 'internal')
+            ->where('is_custom', false)
             ->where('is_locked', true)
             ->exists();
 
@@ -263,6 +788,7 @@ class TeamController extends Controller
         }
 
         $regularTeamIds = Team::where('team_type', 'internal')
+            ->where('is_custom', false)
             ->where('is_locked', false)
             ->pluck('id');
 
@@ -281,6 +807,17 @@ class TeamController extends Controller
             Project::whereIn('project_team', $regularTeamIds)->delete();
             Team::whereIn('id', $regularTeamIds)->delete();
         });
+
+        AuditLogService::record(
+            $request,
+            'team.reset_grouping',
+            'team',
+            'Mereset hasil pembagian '.$regularTeamIds->count().' tim reguler.',
+            [
+                'target_type' => 'Team',
+                'old_values' => ['reset_team_ids' => $regularTeamIds->values()->all()],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -341,10 +878,24 @@ class TeamController extends Controller
             ], 404);
         }
 
+        $oldSupervisorId = $team->supervisor;
         $supervisorId = $validated['supervisor_id'] ?? null;
         if ($supervisorId === null) {
             $team->supervisor = null;
             $team->save();
+
+            AuditLogService::record(
+                $request,
+                'team.unassign_supervisor',
+                'team',
+                "Melepas pembimbing pada Kelompok #{$team->id}.",
+                [
+                    'target_type' => 'Team',
+                    'target_id' => $team->id,
+                    'old_values' => ['supervisor_id' => $oldSupervisorId],
+                    'new_values' => ['supervisor_id' => null],
+                ]
+            );
 
             return response()->json([
                 'status' => 'success',
@@ -370,6 +921,20 @@ class TeamController extends Controller
         $team->supervisor = $supervisor->id;
         $team->save();
 
+        AuditLogService::record(
+            $request,
+            'team.assign_supervisor',
+            'team',
+            "Menetapkan {$supervisor->name} sebagai pembimbing Kelompok #{$team->id}.",
+            [
+                'target_type' => 'Team',
+                'target_id' => $team->id,
+                'target_user' => $supervisor,
+                'old_values' => ['supervisor_id' => $oldSupervisorId],
+                'new_values' => ['supervisor_id' => $supervisor->id],
+            ]
+        );
+
         return response()->json([
             'status' => 'success',
             'message' => 'Asisten Praktikum berhasil ditetapkan ke kelompok.',
@@ -386,7 +951,7 @@ class TeamController extends Controller
     }
 
     /**
-     * Store or update project metadata for a team (Dosen, Asprak).
+     * Store or update project metadata for a team (Dosen, Asprak, Praktisi).
      */
     public function storeOrUpdateProject(Request $request, int $teamId): JsonResponse
     {
@@ -497,6 +1062,12 @@ class TeamController extends Controller
             $descriptionValue = $joined !== '' ? mb_substr($joined, 0, 255) : null;
         }
 
+        $oldValues = $existingProject ? [
+            'project_name' => $existingProject->project_name,
+            'project_associate' => $existingProject->project_associate,
+            'project_description' => $existingProject->project_description,
+        ] : null;
+
         $project = Project::updateOrCreate(
             ['project_team' => $team->id],
             [
@@ -508,6 +1079,24 @@ class TeamController extends Controller
         );
 
         $project->load('owner');
+
+        AuditLogService::record(
+            $request,
+            $existingProject ? 'project.update' : 'project.create',
+            'project',
+            ($existingProject ? 'Memperbarui' : 'Menambahkan')." metadata proyek '{$project->project_name}' pada Kelompok #{$team->id}.",
+            [
+                'target_type' => 'Project',
+                'target_id' => $project->id,
+                'old_values' => $oldValues,
+                'new_values' => [
+                    'project_team' => $team->id,
+                    'project_name' => $project->project_name,
+                    'project_associate' => $project->project_associate,
+                    'owner_display_name' => $this->extractProjectOwnerDisplayName($project),
+                ],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -623,6 +1212,7 @@ class TeamController extends Controller
         $team = DB::transaction(function () use ($request, $resolvedMembers) {
             $team = Team::create([
                 'team_type' => $request->input('team_type', 'external'),
+                'is_custom' => false,
                 'is_locked' => true,
                 'supervisor' => $request->input('supervisor') ?? $request->input('supervisor_id'),
             ]);
@@ -685,6 +1275,23 @@ class TeamController extends Controller
 
         $team->load(['members.user', 'project', 'supervisorUser']);
 
+        AuditLogService::record(
+            $request,
+            'team.create_exclusive',
+            'team',
+            "Mendaftarkan tim eksklusif #{$team->id} (".($team->project?->project_name ?? 'Tanpa Nama').') dengan '.count($resolvedMembers).' anggota.',
+            [
+                'target_type' => 'Team',
+                'target_id' => $team->id,
+                'new_values' => [
+                    'team_id' => $team->id,
+                    'team_type' => $team->team_type,
+                    'project_name' => $team->project?->project_name,
+                    'member_user_ids' => array_map(fn ($m) => $m['user']->id, $resolvedMembers),
+                ],
+            ]
+        );
+
         return response()->json([
             'status' => 'success',
             'message' => 'Tim eksklusif jalur GEMASTIK / LIDM Software berhasil didaftarkan.',
@@ -700,7 +1307,7 @@ class TeamController extends Controller
     }
 
     /**
-     * Delete a team (exclusive GEMASTIK/LIDM or unlocked team) and release its members.
+     * Delete a team (exclusive GEMASTIK/LIDM, custom team, or unlocked regular team) and release its members.
      */
     public function destroy(Request $request, int $teamId): JsonResponse
     {
@@ -712,12 +1319,33 @@ class TeamController extends Controller
             ], 404);
         }
 
+        $actor = $request->user();
+        $actorRole = $actor->user_role instanceof UserRole ? $actor->user_role->value : (string) $actor->user_role;
+        $normalizedActor = UserRole::normalize($actorRole);
+
+        if ($normalizedActor === UserRole::Assistant->value) {
+            if (! $team->is_custom || $team->is_locked || (int) ($team->supervisor ?? 0) !== (int) $actor->id) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Asisten Praktikum hanya dapat menghapus tim custom bimbingan yang belum dikunci.',
+                ], 403);
+            }
+        }
+
         if ($team->team_type === 'internal' && $team->is_locked) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Tim reguler yang sudah dikunci tidak dapat dihapus.',
             ], 422);
         }
+
+        $oldSummary = [
+            'id' => $team->id,
+            'name' => $team->name,
+            'team_type' => $team->team_type,
+            'is_custom' => (bool) $team->is_custom,
+            'project_name' => $team->project?->project_name,
+        ];
 
         DB::transaction(function () use ($team) {
             StudentProfile::where('team_id', $team->id)->update([
@@ -727,6 +1355,18 @@ class TeamController extends Controller
             Project::where('project_team', $team->id)->delete();
             $team->delete();
         });
+
+        AuditLogService::record(
+            $request,
+            'team.delete',
+            'team',
+            "Menghapus Kelompok #{$teamId}".($oldSummary['name'] ? " ({$oldSummary['name']})" : '').'.',
+            [
+                'target_type' => 'Team',
+                'target_id' => $teamId,
+                'old_values' => $oldSummary,
+            ]
+        );
 
         return response()->json([
             'status' => 'success',
@@ -806,6 +1446,16 @@ class TeamController extends Controller
                         'code' => $finalRole->code,
                         'name' => $finalRole->name,
                     ] : null,
+                    'role_1' => $member->role1 ? [
+                        'id' => $member->role1->id,
+                        'code' => $member->role1->code,
+                        'name' => $member->role1->name,
+                    ] : null,
+                    'role_2' => $member->role2 ? [
+                        'id' => $member->role2->id,
+                        'code' => $member->role2->code,
+                        'name' => $member->role2->name,
+                    ] : null,
                 ];
             })->values();
 
@@ -816,15 +1466,23 @@ class TeamController extends Controller
                 ->values()
                 ->all();
 
+            $memberCount = $formattedMembers->count();
+            $pmCount = $formattedMembers
+                ->filter(fn ($m) => strtoupper((string) ($m['role']['code'] ?? '')) === 'PM')
+                ->count();
+
             $isComplete = $team->team_type === 'internal'
-                ? ($formattedMembers->count() === 4 && count(array_intersect(['PM', 'UIUX', 'FE', 'BE'], $roleCodes)) === 4)
-                : ($formattedMembers->count() > 0);
+                ? (in_array($memberCount, [4, 5], true) && count(array_intersect(['PM', 'UIUX', 'FE', 'BE'], $roleCodes)) === 4 && $pmCount === 1)
+                : ($memberCount > 0);
 
             return [
                 'id' => $team->id,
+                'name' => $team->name,
                 'team_type' => $team->team_type,
+                'is_custom' => (bool) $team->is_custom,
                 'is_locked' => (bool) $team->is_locked,
                 'is_complete' => $isComplete,
+                'max_members' => 5,
                 'supervisor' => $team->supervisorUser ? [
                     'id' => $team->supervisorUser->id,
                     'name' => $team->supervisorUser->name,
@@ -842,7 +1500,7 @@ class TeamController extends Controller
                         'email' => $team->project->owner->email,
                     ] : null,
                 ] : null,
-                'members_count' => $team->members->count(),
+                'members_count' => $memberCount,
                 'members' => $formattedMembers,
             ];
         })->values()->all();

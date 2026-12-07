@@ -76,6 +76,8 @@ function resolveGreenMobileBackTitle(state) {
     }
 
     if (tab === 'dosen-user') return 'Stakeholder';
+    if (tab === 'dosen-skills') return 'Kelola Skillset';
+    if (tab === 'dosen-audit-logs') return 'Audit Log';
     if (tab === 'dosen-bypass') {
         if (state.dosen.mobileSubpage === 'confirm-bypass') return 'Kunci Tim Khusus';
         if (state.dosen.mobileSubpage === 'confirm-delete-team') return 'Hapus Tim Khusus';
@@ -166,8 +168,16 @@ export function renderHeader(state) {
                 ${uiIcons.projectTree(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Panel Dosen</span>
             </button>
-            <button type="button" data-action="nav-tab" data-tab="practitioner-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+            <button type="button" data-action="nav-tab" data-tab="dosen-skills" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.docEdit(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
+                <span>Kelola Skillset</span>
+            </button>
+            <button type="button" data-action="nav-tab" data-tab="dosen-audit-logs" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
                 ${uiIcons.fileText(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
+                <span>Audit Log</span>
+            </button>
+            <button type="button" data-action="nav-tab" data-tab="practitioner-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.userOutline(`w-4 h-4 ${isGreen ? 'text-[#308242]' : 'text-[#0773DF]'}`)}
                 <span>Panel Praktisi</span>
             </button>
         `;
@@ -178,8 +188,16 @@ export function renderHeader(state) {
                 <span>Monitoring Dosen</span>
             </button>
             <button type="button" data-action="nav-tab" data-tab="dosen-students" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
-                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                ${uiIcons.userOutline('w-4 h-4 text-[#308242]')}
                 <span>Detail Mahasiswa</span>
+            </button>
+            <button type="button" data-action="nav-tab" data-tab="dosen-skills" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.docEdit('w-4 h-4 text-[#308242]')}
+                <span>Kelola Skillset</span>
+            </button>
+            <button type="button" data-action="nav-tab" data-tab="dosen-audit-logs" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                <span>Audit Log</span>
             </button>
         `;
     } else if (userRole === 'practitioner') {
@@ -363,7 +381,7 @@ export function renderBottomNav(activeTab, user = null) {
 
     if (activeTab.startsWith('dosen-')) {
         const dosenItems = [
-            { id: 'dosen-control', label: 'Kontrol', alsoMatches: ['dosen-students'] },
+            { id: 'dosen-control', label: 'Kontrol', alsoMatches: ['dosen-students', 'dosen-skills', 'dosen-audit-logs'] },
             { id: 'dosen-user', label: 'User' },
             { id: 'dosen-bypass', label: 'Bypass' },
             { id: 'dosen-complaints', label: 'Pengaduan', matchPrefix: 'dosen-complaint' },
@@ -386,6 +404,7 @@ export function renderBottomNav(activeTab, user = null) {
     }
 
     const items = [
+        { id: 'dashboard', label: 'Dashboard' },
         { id: 'pilih-peran', label: 'Pilih Peran' },
         { id: 'hasil-role', label: 'Hasil Role' },
         { id: 'pengaduan', label: 'Pengaduan' },
@@ -403,7 +422,7 @@ export function renderBottomNav(activeTab, user = null) {
                     data-action="nav-tab"
                     data-tab="${item.id}"
                     aria-current="${isActive ? 'page' : 'false'}"
-                    class="w-[150px] md:w-[170px] h-[38px] rounded-[6px] font-mono font-bold text-[13px] text-white transition cursor-pointer flex items-center justify-center ${classes}"
+                    class="w-[130px] md:w-[155px] h-[38px] rounded-[6px] font-mono font-bold text-[13px] text-white transition cursor-pointer flex items-center justify-center ${classes}"
                 >
                     ${escapeHtml(item.label)}
                 </button>
@@ -423,7 +442,7 @@ export function renderBottomNav(activeTab, user = null) {
                     data-action="nav-tab"
                     data-tab="${item.id}"
                     aria-current="${isActive ? 'page' : 'false'}"
-                    class="min-h-[42px] rounded-[8px] font-sans text-[12px] transition cursor-pointer flex items-center justify-center px-1.5 text-center ${classes}"
+                    class="min-h-[42px] rounded-[8px] font-sans text-[11.5px] transition cursor-pointer flex items-center justify-center px-1 text-center ${classes}"
                 >
                     ${escapeHtml(item.label)}
                 </button>
@@ -433,13 +452,13 @@ export function renderBottomNav(activeTab, user = null) {
 
     return `
         <!-- Desktop Bottom Navigation -->
-        <nav aria-label="Navigasi Portal Mahasiswa" class="hidden sm:flex items-center justify-center gap-6 md:gap-10 lg:gap-14 pt-6 pb-8 px-4 relative z-20">
+        <nav aria-label="Navigasi Portal Mahasiswa" class="hidden sm:flex items-center justify-center gap-4 md:gap-7 lg:gap-10 pt-6 pb-8 px-4 relative z-20">
             ${desktopButtons}
         </nav>
 
         <!-- Mobile Ergonomic Fixed Bottom Dock matching UI_MOBILE/UI_MAHASISWA -->
         <nav aria-label="Navigasi Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#D8E8FC] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(7,115,223,0.06)]">
-            <div class="grid grid-cols-3 gap-2 max-w-md mx-auto">
+            <div class="grid grid-cols-4 gap-1.5 max-w-md mx-auto">
                 ${mobileButtons}
             </div>
         </nav>
