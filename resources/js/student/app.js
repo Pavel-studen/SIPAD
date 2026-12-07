@@ -71,8 +71,6 @@ import { renderHasilRoleView } from './views/hasilRoleView.js';
 import {
     isGreenPortalTab,
     renderBottomNav,
-    renderDecorativeFlowers,
-    renderGreenDecorativeFlowers,
     renderGreenSideGrids,
     renderHeader,
 } from './views/layout.js';
@@ -245,11 +243,7 @@ function renderApp() {
         document.title = 'SIPAD — Portal Mahasiswa';
     }
 
-    const bgDecorHtml = state.activeTab === 'asprak-dashboard'
-        ? renderGreenDecorativeFlowers()
-        : isGreen
-            ? renderGreenSideGrids()
-            : renderDecorativeFlowers();
+    const bgDecorHtml = isGreen ? renderGreenSideGrids() : '';
 
     rootEl.innerHTML = `
         ${renderHeader(state)}
