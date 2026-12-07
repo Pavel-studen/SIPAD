@@ -493,106 +493,130 @@ export function renderGreenStudentDirectory({
 
     const containerMax = hasDetail ? 'max-w-[1220px]' : 'max-w-[820px]';
 
-    const desktopView = `
-        <div class="hidden sm:block w-full ${containerMax} mx-auto relative z-10 ${hasDetail ? 'grid grid-cols-1 lg:grid-cols-[1fr_330px] xl:grid-cols-[1fr_345px] gap-4 items-start' : 'space-y-5'}">
-            <div class="space-y-5 min-w-0">
-                <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] py-4 px-5 text-center shadow-[0_2px_10px_rgba(48,130,66,0.05)] relative">
-                    ${backAction ? `
-                        <button
-                            type="button"
-                            data-action="${backAction}"
-                            class="absolute left-4 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#308242] hover:underline cursor-pointer"
-                        >
-                            ${uiIcons.arrowLeft('w-3.5 h-3.5')}
-                            <span class="hidden md:inline">${escapeHtml(backLabel)}</span>
-                        </button>
-                    ` : ''}
-                    <h1 class="text-[28px] font-semibold text-[#486284] tracking-tight">
-                        ${escapeHtml(pageTitle)}
-                    </h1>
-                </div>
-
-                ${error ? `
-                    <div class="bg-red-50 border border-red-200 text-red-700 rounded-[4px] px-4 py-3 text-[13px] flex items-center justify-between gap-2">
-                        <span>${escapeHtml(error)}</span>
-                        <button type="button" data-action="retry-tab" class="font-semibold underline cursor-pointer">Coba Lagi</button>
-                    </div>
-                ` : ''}
-
-                <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)] space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-[16px] font-semibold text-[#181C1F]">Daftar Mahasiswa & Skillset</h2>
-                        <span class="text-[12px] font-semibold text-[#308242]">Total: ${total} Mahasiswa</span>
-                    </div>
-
-                    <div class="flex items-center gap-2.5">
-                        <div class="relative flex-1">
-                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
-                                ${uiIcons.search('w-4 h-4 text-[#64748B]')}
-                            </span>
-                            <input
-                                type="search"
-                                data-input="${scope}-search"
-                                value="${escapeHtml(search || '')}"
-                                placeholder="Cari NIM / Nama..."
-                                class="w-full min-h-[38px] pl-9 pr-3 border border-[#8DD99D] focus:border-[#308242] rounded-[4px] text-[13px] text-[#1E293B] focus:outline-none"
-                            />
-                        </div>
-                        <button
-                            type="button"
-                            data-action="${scope}-export"
-                            class="min-h-[38px] px-3.5 inline-flex items-center justify-center gap-2 border border-[#308242] bg-white hover:bg-[#F1FAF3] text-[#1E293B] text-[12.5px] font-semibold rounded-[4px] transition cursor-pointer shrink-0"
-                        >
-                            ${uiIcons.downloadTray('w-4 h-4 text-[#308242]')}
-                            <span>Export Data</span>
-                        </button>
-                    </div>
-
-                    <div class="border border-[#B7E1C1] rounded-[4px] overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead class="bg-[#AEE2BA] text-[#143D20] text-[11.5px] font-bold">
-                                <tr>
-                                    <th class="py-2.5 px-2.5">NIM</th>
-                                    <th class="py-2.5 px-2.5">Nama Mahasiswa</th>
-                                    <th class="py-2.5 px-2">Role Utama</th>
-                                    <th class="py-2.5 px-2">Role Sekunder</th>
-                                    <th class="py-2.5 px-2">Score</th>
-                                    <th class="py-2.5 px-2">Status</th>
-                                    <th class="py-2.5 px-2.5">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${desktopRows}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748B]">
-                        <span>Showing ${fromNum}-${toNum} of ${total}</span>
-                        ${renderPaginationControls(currentPage, lastPage, `${scope}-page`)}
-                    </div>
-                </div>
-            </div>
-
-            ${hasDetail ? `
-                <aside class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)]">
-                    ${renderDetailPanelBody({
-                        scope,
-                        detail,
-                        detailLoading,
-                        roles,
-                        overrideEnabled,
-                        overrideRole1Id,
-                        overrideRole2Id,
-                        openRoleDropdown,
-                        noteDraft,
-                        saving,
-                        mobileFullPage: false,
-                    })}
-                </aside>
+    const titleBoxHtml = `
+        <div class="${hasDetail && scope === 'dosen' ? 'w-full max-w-[760px] mx-auto ' : ''}bg-white border-[1.5px] border-[#308242] rounded-[4px] py-4 px-5 text-center shadow-[0_2px_10px_rgba(48,130,66,0.05)] relative">
+            ${backAction ? `
+                <button
+                    type="button"
+                    data-action="${backAction}"
+                    class="absolute left-4 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#308242] hover:underline cursor-pointer"
+                >
+                    ${uiIcons.arrowLeft('w-3.5 h-3.5')}
+                    <span class="hidden md:inline">${escapeHtml(backLabel)}</span>
+                </button>
             ` : ''}
+            <h1 class="text-[28px] font-semibold text-[#486284] tracking-tight">
+                ${escapeHtml(pageTitle)}
+            </h1>
         </div>
     `;
+
+    const errorBoxHtml = error ? `
+        <div class="bg-red-50 border border-red-200 text-red-700 rounded-[4px] px-4 py-3 text-[13px] flex items-center justify-between gap-2">
+            <span>${escapeHtml(error)}</span>
+            <button type="button" data-action="retry-tab" class="font-semibold underline cursor-pointer">Coba Lagi</button>
+        </div>
+    ` : '';
+
+    const tableCardHtml = `
+        <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)] space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-[16px] font-semibold text-[#181C1F]">Daftar Mahasiswa & Skillset</h2>
+                <span class="text-[12px] font-semibold text-[#308242]">Total: ${total} Mahasiswa</span>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <div class="relative flex-1">
+                    <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+                        ${uiIcons.search('w-4 h-4 text-[#64748B]')}
+                    </span>
+                    <input
+                        type="search"
+                        data-input="${scope}-search"
+                        value="${escapeHtml(search || '')}"
+                        placeholder="Cari NIM / Nama..."
+                        class="w-full min-h-[38px] pl-9 pr-3 border border-[#8DD99D] focus:border-[#308242] rounded-[4px] text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                </div>
+                <button
+                    type="button"
+                    data-action="${scope}-export"
+                    class="min-h-[38px] px-3.5 inline-flex items-center justify-center gap-2 border border-[#308242] bg-white hover:bg-[#F1FAF3] text-[#1E293B] text-[12.5px] font-semibold rounded-[4px] transition cursor-pointer shrink-0"
+                >
+                    ${uiIcons.downloadTray('w-4 h-4 text-[#308242]')}
+                    <span>Export Data</span>
+                </button>
+            </div>
+
+            <div class="border border-[#B7E1C1] rounded-[4px] overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-[#AEE2BA] text-[#143D20] text-[11.5px] font-bold">
+                        <tr>
+                            <th class="py-2.5 px-2.5">NIM</th>
+                            <th class="py-2.5 px-2.5">Nama Mahasiswa</th>
+                            <th class="py-2.5 px-2">Role Utama</th>
+                            <th class="py-2.5 px-2">Role Sekunder</th>
+                            <th class="py-2.5 px-2">Score</th>
+                            <th class="py-2.5 px-2">Status</th>
+                            <th class="py-2.5 px-2.5">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${desktopRows}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748B]">
+                <span>Showing ${fromNum}-${toNum} of ${total}</span>
+                ${renderPaginationControls(currentPage, lastPage, `${scope}-page`)}
+            </div>
+        </div>
+    `;
+
+    const detailAsideHtml = hasDetail ? `
+        <aside class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)]">
+            ${renderDetailPanelBody({
+                scope,
+                detail,
+                detailLoading,
+                roles,
+                overrideEnabled,
+                overrideRole1Id,
+                overrideRole2Id,
+                openRoleDropdown,
+                noteDraft,
+                saving,
+                mobileFullPage: false,
+            })}
+        </aside>
+    ` : '';
+
+    const splitGridClasses = 'grid-cols-1 md:grid-cols-[1fr_310px] lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_360px] gap-5 items-start';
+
+    const desktopView = hasDetail && scope === 'dosen'
+        ? `
+            <div class="hidden sm:block w-full ${containerMax} mx-auto relative z-10 space-y-5">
+                ${titleBoxHtml}
+                ${errorBoxHtml}
+                <div class="grid ${splitGridClasses}">
+                    <div class="min-w-0">
+                        ${tableCardHtml}
+                    </div>
+                    ${detailAsideHtml}
+                </div>
+            </div>
+        `
+        : `
+            <div class="hidden ${hasDetail ? `sm:grid ${splitGridClasses}` : 'sm:block space-y-5'} w-full ${containerMax} mx-auto relative z-10">
+                <div class="space-y-5 min-w-0">
+                    ${titleBoxHtml}
+                    ${errorBoxHtml}
+                    ${tableCardHtml}
+                </div>
+                ${detailAsideHtml}
+            </div>
+        `;
 
     const mobileView = hasDetail
         ? `

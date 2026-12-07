@@ -1,10 +1,4 @@
-import {
-    flower5Petal,
-    flower6Petal,
-    flower8Petal,
-    flowerStar6Petal,
-    uiIcons,
-} from '../icons.js';
+import { uiIcons } from '../icons.js';
 import { escapeHtml, roleDisplayTag } from '../utils.js';
 
 export function isGreenPortalTab(activeTab = '') {
@@ -352,52 +346,6 @@ export function renderGreenSideGrids() {
         </div>
         <div class="hidden md:block pointer-events-none select-none z-0 fixed right-0 top-[64px] bottom-0 w-[160px] lg:w-[220px] xl:w-[260px] overflow-hidden opacity-90">
             <img src="/assets/line-background.svg" alt="" class="w-full h-full object-cover object-left -scale-x-100" />
-        </div>
-    `;
-}
-
-export function renderDecorativeFlowers() {
-    return `
-        <!-- Desktop & Tablet flanking blue flowers (positioned cleanly outside center cards) -->
-        <div class="hidden sm:flex flex-col justify-between py-6 pointer-events-none select-none z-0 absolute left-2 md:left-3 lg:left-5 xl:left-14 top-8 bottom-8">
-            <div class="ml-2 xl:ml-5">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-            <div>${flower6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-            <div class="ml-3 xl:ml-6">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-        </div>
-        <div class="hidden sm:flex flex-col justify-between items-end py-6 pointer-events-none select-none z-0 absolute right-2 md:right-3 lg:right-5 xl:right-14 top-8 bottom-8">
-            <div class="mr-2 xl:mr-5">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-            <div>${flowerStar6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-            <div class="mr-3 xl:mr-6">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90')}</div>
-        </div>
-
-        <!-- Mobile subtle corner floral accents -->
-        <div class="sm:hidden pointer-events-none select-none z-0 absolute top-2 left-2 opacity-40">
-            ${flower8Petal('w-10 h-10')}
-        </div>
-        <div class="sm:hidden pointer-events-none select-none z-0 absolute top-2 right-2 opacity-40">
-            ${flower5Petal('w-10 h-10')}
-        </div>
-        <div class="sm:hidden pointer-events-none select-none z-0 absolute bottom-20 left-2 opacity-35">
-            ${flower5Petal('w-9 h-9')}
-        </div>
-        <div class="sm:hidden pointer-events-none select-none z-0 absolute bottom-20 right-2 opacity-35">
-            ${flowerStar6Petal('w-9 h-9')}
-        </div>
-    `;
-}
-
-export function renderGreenDecorativeFlowers() {
-    return `
-        <!-- Desktop & Tablet flanking green flowers for Asisten Praktikum -->
-        <div class="hidden sm:flex flex-col justify-between py-6 pointer-events-none select-none z-0 absolute left-2 md:left-3 lg:left-5 xl:left-14 top-8 bottom-8">
-            <div class="ml-2 xl:ml-5">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
-            <div>${flower6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
-            <div class="ml-3 xl:ml-6">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
-        </div>
-        <div class="hidden sm:flex flex-col justify-between items-end py-6 pointer-events-none select-none z-0 absolute right-2 md:right-3 lg:right-5 xl:right-14 top-8 bottom-8">
-            <div class="mr-2 xl:mr-5">${flower5Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
-            <div>${flowerStar6Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
-            <div class="mr-3 xl:mr-6">${flower8Petal('w-12 h-12 md:w-14 md:h-14 lg:w-[68px] lg:h-[68px] xl:w-[84px] xl:h-[84px] opacity-90', 'green')}</div>
         </div>
     `;
 }
