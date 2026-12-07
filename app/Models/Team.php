@@ -21,6 +21,8 @@ class Team extends Model
      */
     protected $fillable = [
         'team_type',
+        'is_custom',
+        'name',
         'is_locked',
         'supervisor',
     ];
@@ -33,6 +35,7 @@ class Team extends Model
     protected function casts(): array
     {
         return [
+            'is_custom' => 'boolean',
             'is_locked' => 'boolean',
         ];
     }

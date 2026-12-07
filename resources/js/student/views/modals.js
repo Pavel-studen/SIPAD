@@ -1,6 +1,7 @@
 import { roleIcon, uiIcons } from '../icons.js';
 import {
     escapeHtml,
+    formatDateIndo,
     formatIsoToIndoDate,
     formatShortRangeHeader,
     INDONESIAN_MONTHS,
@@ -9,6 +10,7 @@ import {
     roleDisplayTag,
     roleModalSectionTitle,
 } from '../utils.js';
+import { renderTeamAddMemberPanel, renderTeamRoleMemberGroups } from './greenShared.js';
 
 function renderConfirmProfileModal() {
     return `
@@ -311,14 +313,6 @@ function renderAsprakTeamDetailModal(state) {
     if (!team) return '';
 
     const members = Array.isArray(team.members) ? team.members : [];
-    const roleOrder = ['PM', 'UIUX', 'FE', 'BE'];
-
-    const groupedRows = roleOrder.map((code) => ({
-        code,
-        title: roleModalSectionTitle(code),
-        members: members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === code),
-    }));
-
     const teamComplaints = (state.asprak.complaints || []).filter(
         (c) => Number(c.team_id) === Number(team.id)
     );
@@ -334,41 +328,30 @@ function renderAsprakTeamDetailModal(state) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-asprak-team-title"
-            class="w-full max-w-[470px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+            class="w-full max-w-[520px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
         >
             <!-- Header -->
-            <div class="px-5 py-3 border-b border-[#B7E1C1] shrink-0 flex items-center justify-between">
-                <h2 id="modal-asprak-team-title" class="text-[18px] sm:text-[19px] font-bold text-[#486284]">
-                    Detail Kelompok ${escapeHtml(team.id)}
-                </h2>
+            <div class="px-5 py-3 border-b border-[#B7E1C1] shrink-0 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 id="modal-asprak-team-title" class="text-[18px] sm:text-[19px] font-bold text-[#486284] truncate">
+                        Detail Kelompok ${escapeHtml(team.id)}
+                    </h2>
+                    <span class="text-[11px] font-bold bg-[#E6F5EA] text-[#308242] px-2 py-0.5 rounded shrink-0">
+                        ${members.length}/5 Anggota
+                    </span>
+                </div>
                 <button
                     type="button"
                     data-action="close-modal"
                     aria-label="Tutup modal"
-                    class="sm:hidden text-[#486284] hover:text-[#308242] text-[20px] leading-none px-1 cursor-pointer"
+                    class="text-[#486284] hover:text-[#308242] text-[20px] leading-none px-1 cursor-pointer"
                 >&times;</button>
             </div>
 
             <!-- Scrollable Body -->
-            <div class="p-4 sm:p-5 overflow-y-auto sipad-scroll-green space-y-2.5 flex-1">
-                ${groupedRows.map((section) => `
-                    <div class="space-y-1">
-                        <h3 class="text-[12.5px] font-bold text-[#486284]">${escapeHtml(section.title)}</h3>
-                        ${section.members.length === 0 ? `
-                            <div class="border border-[#72C384] bg-[#F3FBF5] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5 text-[12px] italic text-[#5F7693]">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#72C384] shrink-0')}
-                                <span>Belum ada anggota</span>
-                            </div>
-                        ` : section.members.map((member) => `
-                            <div class="border border-[#72C384] bg-[#C5E9CD] rounded-[4px] px-3 py-1.5 flex items-center gap-2.5">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242] shrink-0')}
-                                <span class="text-[12px] font-medium text-[#181C1F] truncate">
-                                    ${escapeHtml(member.name || member.email || 'Mahasiswa')}
-                                </span>
-                            </div>
-                        `).join('')}
-                    </div>
-                `).join('')}
+            <div class="p-4 sm:p-5 overflow-y-auto sipad-scroll-green space-y-3 flex-1">
+                ${renderTeamRoleMemberGroups(team, { canManageMembers: true, compact: true })}
+                ${renderTeamAddMemberPanel(team, state.teamManage, state.asprak.roles)}
 
                 <hr class="border-t-2 border-[#308242] my-1.5" />
 
@@ -448,11 +431,14 @@ function renderAsprakTeamDetailModal(state) {
 
                 <button
                     type="button"
-                    data-action="close-modal"
-                    class="bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-4 rounded-[4px] inline-flex items-center gap-1.5 transition cursor-pointer"
+                    data-action="team-detail-done"
+                    data-team-id="${team.id}"
+                    data-scope="asprak"
+                    ${state.teamManage?.busy ? 'disabled' : ''}
+                    class="bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] min-h-[38px] sm:min-h-[32px] px-4 rounded-[4px] inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
                 >
                     ${uiIcons.check('w-3.5 h-3.5 text-white')}
-                    <span>Selesai</span>
+                    <span>${state.teamManage?.busy ? 'Menyimpan...' : 'Selesai'}</span>
                 </button>
             </div>
         </div>
@@ -1027,18 +1013,14 @@ function renderGreenTeamDetailModal(modal, state) {
     const scope = modal.scope || 'dosen';
     const isDosen = scope === 'dosen';
     const isAsprak = scope === 'asprak';
+    const canManageMembers = isDosen || isAsprak;
     const teams = isDosen ? state.dosen.teams : isAsprak ? state.asprak.teams : state.practitioner.teams;
     const complaints = isDosen ? state.dosen.complaints : isAsprak ? state.asprak.complaints : state.practitioner.complaints;
+    const roles = isDosen ? state.dosen.roles : isAsprak ? state.asprak.roles : state.practitioner.roles;
     const team = (teams || []).find((t) => Number(t.id) === Number(modal.teamId));
     if (!team) return '';
 
     const members = Array.isArray(team.members) ? team.members : [];
-    const roleSections = [
-        { code: 'PM', label: 'Project Manager' },
-        { code: 'UIUX', label: 'UI/UX' },
-        { code: 'FE', label: 'Front End' },
-        { code: 'BE', label: 'Back End' },
-    ];
     const teamComplaints = (complaints || []).filter((c) => Number(c.team_id) === Number(team.id));
     const openComplaintAction = isDosen
         ? 'dosen-open-complaint'
@@ -1046,15 +1028,24 @@ function renderGreenTeamDetailModal(modal, state) {
             ? 'asprak-open-complaint'
             : 'practitioner-open-complaint';
 
+    const canDeleteThisTeam = isDosen
+        ? !(team.team_type === 'internal' && team.is_locked)
+        : (isAsprak && Boolean(team.is_custom) && !team.is_locked);
+
     return `
         <div
             data-modal-dialog="true"
             role="dialog"
             aria-modal="true"
-            class="w-full max-w-[820px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+            class="w-full max-w-[860px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
         >
-            <div class="px-6 py-4 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
-                <h2 class="text-[20px] font-bold text-[#486284]">Detail Kelompok ${team.id}</h2>
+            <div class="px-6 py-4 border-b border-[#B7E1C1] flex items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-[20px] font-bold text-[#486284]">Detail Kelompok ${team.id}</h2>
+                    ${team.name ? `<span class="text-[13px] font-semibold text-[#308242]">(${escapeHtml(team.name)})</span>` : ''}
+                    ${team.is_custom ? '<span class="text-[11px] font-bold bg-[#E6F5EA] border border-[#8DD99D] text-[#308242] px-2 py-0.5 rounded">Custom</span>' : ''}
+                    <span class="text-[11px] font-bold bg-[#F1F5F9] text-[#486284] px-2 py-0.5 rounded tabular-nums">${members.length}/5 Anggota</span>
+                </div>
                 <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
             </div>
 
@@ -1130,21 +1121,10 @@ function renderGreenTeamDetailModal(modal, state) {
                     </div>
                 </div>
 
-                <!-- Right Column: Members & Asprak -->
+                <!-- Right Column: Members, Add Member & Asprak -->
                 <div class="space-y-3 md:border-l md:border-[#D7EFE0] md:pl-6">
-                    ${roleSections.map((sec) => {
-                        const matched = members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === sec.code);
-                        const memberNames = matched.map((m) => m.name || m.email).join(', ') || '-';
-                        return `
-                            <div class="space-y-1">
-                                <p class="text-[12px] font-bold text-[#486284]">${escapeHtml(sec.label)}</p>
-                                <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[4px] px-3 py-2 flex items-center gap-2 text-[12.5px] font-medium text-[#181C1F]">
-                                    ${roleIcon(sec.code, 'w-4 h-4 text-[#308242] shrink-0')}
-                                    <span class="truncate">${escapeHtml(memberNames)}</span>
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
+                    ${renderTeamRoleMemberGroups(team, { canManageMembers })}
+                    ${canManageMembers ? renderTeamAddMemberPanel(team, state.teamManage, roles) : ''}
 
                     <div class="space-y-1 pt-2 border-t border-[#D7EFE0]">
                         <p class="text-[12px] font-bold text-[#486284]">Asisten Praktikum</p>
@@ -1169,14 +1149,30 @@ function renderGreenTeamDetailModal(modal, state) {
                 </div>
             </div>
 
-            <div class="px-6 py-3.5 border-t border-[#B7E1C1] flex justify-end shrink-0 bg-white">
+            <div class="px-6 py-3.5 border-t border-[#B7E1C1] flex items-center justify-between gap-2 shrink-0 bg-white">
+                <div>
+                    ${canDeleteThisTeam ? `
+                        <button
+                            type="button"
+                            data-action="dosen-open-delete-team"
+                            data-team-id="${team.id}"
+                            data-team-name="${escapeHtml(team.name || team.project?.project_name || `Kelompok ${team.id}`)}"
+                            class="inline-flex items-center gap-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold text-[12px] px-3.5 min-h-[38px] rounded-[5px] cursor-pointer"
+                        >
+                            ${uiIcons.trash('w-3.5 h-3.5 text-rose-600')}
+                            <span>Hapus Tim</span>
+                        </button>
+                    ` : ''}
+                </div>
                 <button
                     type="button"
-                    data-action="close-modal"
-                    class="inline-flex items-center gap-1.5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] px-5 min-h-[38px] rounded-[5px] cursor-pointer"
+                    data-action="${canManageMembers ? 'team-detail-done' : 'close-modal'}"
+                    ${canManageMembers ? `data-team-id="${team.id}" data-scope="${scope}"` : ''}
+                    ${canManageMembers && state.teamManage?.busy ? 'disabled' : ''}
+                    class="inline-flex items-center gap-1.5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] px-5 min-h-[38px] rounded-[5px] cursor-pointer disabled:opacity-60"
                 >
                     ${uiIcons.check('w-3.5 h-3.5 text-white')}
-                    <span>Selesai</span>
+                    <span>${canManageMembers && state.teamManage?.busy ? 'Menyimpan...' : 'Selesai'}</span>
                 </button>
             </div>
         </div>
@@ -1652,8 +1648,251 @@ function renderDosenTermsModal(state) {
     `;
 }
 
-export function renderModal(state) {
+function renderCreateCustomTeamModal(modal, state) {
+    const scope = modal.scope || 'dosen';
+    const isAsprak = scope === 'asprak';
+    const cf = state.teamManage.customForm;
+    const available = Array.isArray(state.teamManage.availableStudents) ? state.teamManage.availableStudents : [];
+    const roles = isAsprak ? (state.asprak.roles || []) : (state.dosen.roles || []);
+    const assistants = Array.isArray(state.dosen.assistants) ? state.dosen.assistants : [];
+    const draftMembers = Array.isArray(cf.members) ? cf.members : [];
+    const draftIds = new Set(draftMembers.map((m) => Number(m.user_id)));
+    const remainingStudents = available.filter((s) => !draftIds.has(Number(s.user_id)));
+
+    const hasPm = draftMembers.some((m) => String(m.role_code || '').toUpperCase() === 'PM');
+    const isFifthSlot = draftMembers.length === 4;
+    const blockPm = isFifthSlot || hasPm;
+
+    const studentOptions = remainingStudents.length > 0
+        ? remainingStudents.map((s) => {
+            const label = s.display_label || `${s.name || s.email} - ${s.nim || '-'} (${s.role_1_code || '-'}/${s.role_2_code || '-'})`;
+            return `<option value="${s.user_id}" ${Number(cf.selectedStudentId) === Number(s.user_id) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('')
+        : '<option value="">Tidak ada mahasiswa yang belum punya tim</option>';
+
+    const roleOptions = roles.map((r) => {
+        const code = String(r.code || '').toUpperCase();
+        const disabled = blockPm && code === 'PM';
+        return `<option value="${r.id}" ${Number(cf.selectedRoleId) === Number(r.id) ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${escapeHtml(r.name)} (${escapeHtml(code)})${disabled ? ' — tidak tersedia' : ''}</option>`;
+    }).join('');
+
+    const assistantOptions = assistants.map((a) => `
+        <option value="${a.id}" ${Number(cf.supervisor_id) === Number(a.id) ? 'selected' : ''}>
+            ${escapeHtml(a.name || a.email)} (${a.supervised_teams_count || 0} Tim)
+        </option>
+    `).join('');
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[560px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+        >
+            <div class="px-5 py-3.5 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
+                <div>
+                    <h2 class="text-[18px] font-bold text-[#486284]">Buat Tim Custom</h2>
+                    <p class="text-[11.5px] text-[#5F7693]">Buat tim kosong dari 0 atau langsung tambahkan hingga 5 anggota mahasiswa.</p>
+                </div>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto sipad-scroll-green flex-1">
+                <div class="space-y-1">
+                    <label for="custom-team-name" class="block text-[12px] font-bold text-[#308242]">Nama Tim (Opsional)</label>
+                    <input
+                        id="custom-team-name"
+                        type="text"
+                        data-input="custom-team-name"
+                        value="${escapeHtml(cf.name || '')}"
+                        placeholder="Misal: Tim Custom PAD Alpha (boleh dikosongkan)"
+                        class="w-full min-h-[38px] px-3 border border-[#72C384] rounded-[5px] text-[13px] text-[#1E293B] focus:outline-none focus:border-[#308242]"
+                    />
+                </div>
+
+                ${!isAsprak ? `
+                    <div class="space-y-1">
+                        <label for="custom-team-supervisor" class="block text-[12px] font-bold text-[#308242]">Asisten Praktikum Pembimbing (Opsional)</label>
+                        <select
+                            id="custom-team-supervisor"
+                            data-action="custom-team-supervisor"
+                            class="w-full min-h-[38px] px-3 border border-[#72C384] rounded-[5px] bg-white text-[13px] text-[#1E293B]"
+                        >
+                            <option value="">-- Belum ditentukan --</option>
+                            ${assistantOptions}
+                        </select>
+                    </div>
+                ` : `
+                    <div class="bg-[#F0FAF2] border border-[#8DD99D] rounded-[6px] px-3 py-2 text-[12px] text-[#14532D]">
+                        Anda akan otomatis ditetapkan sebagai pembimbing tim custom ini.
+                    </div>
+                `}
+
+                <div class="border border-[#B7E1C1] rounded-[8px] p-3.5 space-y-2.5 bg-[#F8FCFA]">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[12.5px] font-bold text-[#486284]">Anggota Awal (${draftMembers.length}/5)</p>
+                        <span class="text-[11px] text-[#5F7693]">Kosongkan untuk tim dari 0</span>
+                    </div>
+
+                    ${draftMembers.length < 5 ? `
+                        ${isFifthSlot ? `
+                            <p class="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[4px] px-2.5 py-1.5">
+                                Pengecualian anggota ke-5: wajib memilih role selain PM (UIUX / FE / BE).
+                            </p>
+                        ` : ''}
+                        <select
+                            data-action="custom-team-pick-student"
+                            class="w-full min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]"
+                        >
+                            <option value="">-- Pilih Mahasiswa (Nama - NIM (Role1/Role2)) --</option>
+                            ${studentOptions}
+                        </select>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <select
+                                data-action="custom-team-pick-role"
+                                class="flex-1 min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]"
+                            >
+                                <option value="">${isFifthSlot ? '-- Pilih Role Anggota ke-5 (Selain PM) --' : 'Role Otomatis (dari Profil)'}</option>
+                                ${roleOptions}
+                            </select>
+                            <button
+                                type="button"
+                                data-action="custom-team-add-draft-member"
+                                ${!cf.selectedStudentId ? 'disabled' : ''}
+                                class="min-h-[38px] px-4 bg-[#EAF6EC] hover:bg-[#D5EEDC] border border-[#308242] text-[#308242] font-semibold text-[12px] rounded-[4px] cursor-pointer disabled:opacity-50"
+                            >
+                                + Tambah
+                            </button>
+                        </div>
+                    ` : ''}
+
+                    <div class="space-y-1.5 pt-1">
+                        ${draftMembers.length > 0 ? draftMembers.map((m, idx) => `
+                            <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[4px] px-3 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[#14532D] font-medium">
+                                <span class="truncate">${escapeHtml(m.name)} (${escapeHtml(m.nim || '-')}) — <strong>${escapeHtml(m.role_code || 'Auto')}</strong></span>
+                                <button type="button" data-action="custom-team-remove-draft-member" data-index="${idx}" class="text-rose-700 font-bold px-1.5 cursor-pointer">×</button>
+                            </div>
+                        `).join('') : '<p class="text-[11.5px] italic text-[#64748B]">Belum ada anggota dipilih (tim akan dibuat kosong).</p>'}
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-[#B7E1C1] flex justify-end gap-2 shrink-0 bg-white">
+                <button type="button" data-action="close-modal" class="min-h-[38px] px-4 border border-[#72C384] text-[#486284] font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="custom-team-submit"
+                    data-scope="${scope}"
+                    ${cf.saving ? 'disabled' : ''}
+                    class="min-h-[38px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer disabled:opacity-55"
+                >
+                    ${cf.saving ? 'Menyimpan...' : 'Buat Tim Custom'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderAuditLogDetailModal(state) {
+    const al = state.dosen.auditLogs;
+    const item = al.detail;
+
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[620px] max-h-[90dvh] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_40px_rgba(48,130,66,0.24)] flex flex-col overflow-hidden animate-modal-in"
+        >
+            <div class="px-5 py-3.5 border-b border-[#B7E1C1] flex items-center justify-between shrink-0">
+                <h2 class="text-[18px] font-bold text-[#486284]">Detail Audit Log</h2>
+                <button type="button" data-action="close-modal" class="text-[#64748B] hover:text-[#308242] text-[22px] leading-none px-1 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="p-5 space-y-3.5 overflow-y-auto sipad-scroll-green flex-1">
+                ${al.detailLoading || !item ? `
+                    <div class="py-10 text-center text-[13px] text-[#5F7693]">Memuat detail audit log...</div>
+                ` : `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12.5px]">
+                        <div class="bg-[#F8FCFA] border border-[#B7E1C1] rounded-[6px] p-3">
+                            <p class="text-[11px] font-bold text-[#5F7693]">Aktor</p>
+                            <p class="font-bold text-[#1E293B] mt-0.5">${escapeHtml(item.actor_name || item.actor_email || '-')}</p>
+                            <p class="text-[11.5px] text-[#308242] font-semibold">${escapeHtml(item.actor_role_label || item.actor_role)}</p>
+                        </div>
+                        <div class="bg-[#F8FCFA] border border-[#B7E1C1] rounded-[6px] p-3">
+                            <p class="text-[11px] font-bold text-[#5F7693]">Waktu & Modul</p>
+                            <p class="font-semibold text-[#1E293B] mt-0.5">${escapeHtml(formatDateIndo(item.created_at) || '-')}</p>
+                            <p class="text-[11.5px] font-mono text-[#486284]">${escapeHtml(item.module)} • ${escapeHtml(item.action)}</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#EAF6EC] border border-[#8DD99D] rounded-[6px] p-3 text-[12.5px] text-[#14532D]">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-[#308242]">Deskripsi</p>
+                        <p class="mt-1 font-medium">${escapeHtml(item.description || '-')}</p>
+                        ${item.target_user_name ? `<p class="mt-1 text-[11.5px]">Target User: <strong>${escapeHtml(item.target_user_name)}</strong> (${escapeHtml(item.target_user_role_label || item.target_user_role || '-')})</p>` : ''}
+                        ${item.ip_address ? `<p class="mt-0.5 text-[11px] text-[#5F7693]">IP Address: ${escapeHtml(item.ip_address)}</p>` : ''}
+                    </div>
+
+                    ${(item.old_values || item.new_values) ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11.5px]">
+                            <div class="border border-[#E2E8F0] rounded-[6px] p-3 bg-[#F8FAFC]">
+                                <p class="font-bold text-[#486284] mb-1">Nilai Sebelumnya</p>
+                                <pre class="whitespace-pre-wrap break-all font-mono text-[11px] text-[#334155]">${escapeHtml(item.old_values ? JSON.stringify(item.old_values, null, 2) : '-')}</pre>
+                            </div>
+                            <div class="border border-[#B7E1C1] rounded-[6px] p-3 bg-[#F3FBF5]">
+                                <p class="font-bold text-[#308242] mb-1">Nilai Baru</p>
+                                <pre class="whitespace-pre-wrap break-all font-mono text-[11px] text-[#14532D]">${escapeHtml(item.new_values ? JSON.stringify(item.new_values, null, 2) : '-')}</pre>
+                            </div>
+                        </div>
+                    ` : ''}
+                `}
+            </div>
+
+            <div class="px-5 py-3 border-t border-[#B7E1C1] flex justify-end shrink-0 bg-white">
+                <button type="button" data-action="close-modal" class="min-h-[38px] px-5 bg-[#308242] text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderConfirmDeleteSkillModal(modal, state) {
+    const busy = Boolean(state.dosen.skillsPage.saving);
+    return `
+        <div
+            data-modal-dialog="true"
+            role="dialog"
+            aria-modal="true"
+            class="w-full max-w-[440px] bg-white border-[2.5px] border-[#308242] rounded-[12px] shadow-[0_14px_38px_rgba(48,130,66,0.22)] p-6 text-center space-y-4 animate-modal-in"
+        >
+            <h2 class="text-[19px] font-bold text-[#486284]">Hapus Skillset?</h2>
+            <p class="text-[13px] text-[#5F7693]">
+                Apakah Anda yakin ingin menghapus skillset <strong>${escapeHtml(modal.skillName || '')}</strong>?
+            </p>
+            <div class="flex items-center justify-center gap-3 pt-1">
+                <button type="button" data-action="close-modal" class="min-w-[96px] min-h-[38px] px-4 border border-[#8DD99D] text-[#486284] font-semibold text-[12.5px] rounded-[5px] cursor-pointer">
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    data-action="skills-confirm-delete"
+                    data-skill-id="${modal.skillId}"
+                    ${busy ? 'disabled' : ''}
+                    class="min-w-[110px] min-h-[38px] px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[12.5px] rounded-[5px] cursor-pointer disabled:opacity-60"
+                >
+                    ${busy ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+export function renderModal(state, opts = {}) {
     if (!state.modal) return '';
+    const animate = opts.animate !== false;
 
     let dialogHtml = '';
     switch (state.modal.type) {
@@ -1720,6 +1959,15 @@ export function renderModal(state) {
         case 'asprak-team-detail':
             dialogHtml = renderAsprakTeamDetailModal(state);
             break;
+        case 'create-custom-team':
+            dialogHtml = renderCreateCustomTeamModal(state.modal, state);
+            break;
+        case 'audit-log-detail':
+            dialogHtml = renderAuditLogDetailModal(state);
+            break;
+        case 'dosen-confirm-delete-skill':
+            dialogHtml = renderConfirmDeleteSkillModal(state.modal, state);
+            break;
         case 'confirm-complaint':
             dialogHtml = renderConfirmComplaintModal(state);
             break;
@@ -1730,12 +1978,16 @@ export function renderModal(state) {
             return '';
     }
 
+    const renderedDialog = animate
+        ? dialogHtml
+        : dialogHtml.replace(/\banimate-modal-in\b/g, '');
+
     return `
         <div
             data-modal-backdrop="true"
             class="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[1px] p-4"
         >
-            ${dialogHtml}
+            ${renderedDialog}
         </div>
     `;
 }

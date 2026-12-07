@@ -293,6 +293,26 @@ export async function deleteTeam(teamId) {
     return res.data;
 }
 
+export async function fetchAvailableStudents(params = {}) {
+    const res = await api.get('/teams/available-students', { params });
+    return res.data;
+}
+
+export async function createCustomTeam(payload) {
+    const res = await api.post('/teams/custom', payload);
+    return res.data;
+}
+
+export async function addTeamMember(teamId, payload) {
+    const res = await api.post(`/teams/${teamId}/members`, payload);
+    return res.data;
+}
+
+export async function removeTeamMember(teamId, userId) {
+    const res = await api.delete(`/teams/${teamId}/members/${userId}`);
+    return res.data;
+}
+
 // --- Student Archival Management Endpoints ---
 export async function fetchArchivableStudents(params = {}) {
     const res = await api.get('/students/archivable', { params });
@@ -310,6 +330,11 @@ export async function unarchiveStudents(userIds) {
 }
 
 // --- Master Skillset Management Endpoints ---
+export async function fetchSkills(params = {}) {
+    const res = await api.get('/skills', { params });
+    return res.data;
+}
+
 export async function createSkill(payload) {
     const res = await api.post('/skills', payload);
     return res.data;
@@ -322,6 +347,17 @@ export async function updateSkill(id, payload) {
 
 export async function deleteSkill(id) {
     const res = await api.delete(`/skills/${id}`);
+    return res.data;
+}
+
+// --- Audit Log Endpoints (Dosen & Master Admin) ---
+export async function fetchAuditLogs(params = {}) {
+    const res = await api.get('/audit-logs', { params });
+    return res.data;
+}
+
+export async function fetchAuditLogDetail(id) {
+    const res = await api.get(`/audit-logs/${id}`);
     return res.data;
 }
 

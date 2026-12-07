@@ -241,14 +241,25 @@ export function renderMasterAdminView(state) {
                 ${mobileCards}
             </div>
 
-            <button
-                type="button"
-                data-action="madmin-open-add"
-                class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14px] rounded-[8px] inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
-            >
-                ${uiIcons.userPlus('w-4 h-4 text-white')}
-                <span>Tambah Admin</span>
-            </button>
+            <div class="grid grid-cols-1 gap-2.5">
+                <button
+                    type="button"
+                    data-action="madmin-open-add"
+                    class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14px] rounded-[8px] inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
+                >
+                    ${uiIcons.userPlus('w-4 h-4 text-white')}
+                    <span>Tambah Admin</span>
+                </button>
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="dosen-audit-logs"
+                    class="w-full min-h-[44px] bg-white active:bg-[#EAF6EC] border border-[#308242] text-[#308242] font-semibold text-[13.5px] rounded-[8px] inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                    ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                    <span>Audit Log</span>
+                </button>
+            </div>
         </div>
     `;
 }
@@ -350,7 +361,7 @@ function renderDesktopMasterAdmin(state, rows, currentUserId) {
                 </div>
             </div>
 
-            <div class="flex items-center justify-start">
+            <div class="flex flex-wrap items-center justify-start gap-3">
                 <button
                     type="button"
                     data-action="madmin-open-add"
@@ -358,6 +369,15 @@ function renderDesktopMasterAdmin(state, rows, currentUserId) {
                 >
                     ${uiIcons.userPlus('w-4 h-4 text-white')}
                     <span>Tambah Admin</span>
+                </button>
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="dosen-audit-logs"
+                    class="inline-flex items-center justify-center gap-2 bg-white hover:bg-[#EAF6EC] border-[1.5px] border-[#308242] text-[#308242] font-semibold text-[13.5px] px-5 min-h-[42px] rounded-[5px] transition cursor-pointer"
+                >
+                    ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                    <span>Audit Log</span>
                 </button>
             </div>
         </div>

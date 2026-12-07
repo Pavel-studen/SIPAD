@@ -284,7 +284,7 @@ export function renderDashboardView(state) {
                     </h2>
                 </div>
 
-                <div class="border border-[#83B9EF]/60 max-h-[295px] overflow-y-auto sipad-scroll bg-[#C0DDF9]">
+                <div class="border border-[#83B9EF]/60 max-h-[340px] overflow-y-auto sipad-scroll bg-[#C0DDF9]">
                     <div class="bg-[#C0DDF9] sticky top-0 z-10 grid grid-cols-[145px_1fr_130px] px-5 py-2.5 text-[13px] font-bold text-[#181C1F] items-center border-b border-[#83B9EF]/40">
                         <span class="text-center">NIM</span>
                         <span class="pl-8">Nama</span>

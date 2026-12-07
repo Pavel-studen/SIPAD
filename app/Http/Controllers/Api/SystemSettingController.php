@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -117,6 +118,8 @@ class SystemSettingController extends Controller
             ], 422);
         }
 
+        $oldSettings = AppSetting::all()->pluck('value', 'key')->toArray();
+
         DB::transaction(function () use ($request, $settingsPayload) {
             // 1. Toggle is_role_2_required (wajib / opsional)
             if ($request->has('is_role_2_required') || $request->has('is_role_2_mandatory')) {
@@ -163,6 +166,19 @@ class SystemSettingController extends Controller
                 }
             }
         });
+
+        $newSettings = AppSetting::all()->pluck('value', 'key')->toArray();
+        AuditLogService::record(
+            $request,
+            'setting.update',
+            'setting',
+            'Memperbarui parameter konfigurasi sistem.',
+            [
+                'target_type' => 'AppSetting',
+                'old_values' => array_intersect_key($oldSettings, array_flip(['is_role_2_required', 'registration_timeline', 'team_release_date', 'academic_year', 'registration_terms'])),
+                'new_values' => array_intersect_key($newSettings, array_flip(['is_role_2_required', 'registration_timeline', 'team_release_date', 'academic_year', 'registration_terms'])),
+            ]
+        );
 
         return $this->index($request);
     }

@@ -6,17 +6,15 @@ import {
     roleDisplayTag,
     roleModalSectionTitle,
 } from '../utils.js';
-import { renderGreenComplaintDetail, renderGreenTeamResults } from './greenShared.js';
+import {
+    renderGreenComplaintDetail,
+    renderGreenTeamResults,
+    renderTeamAddMemberPanel,
+    renderTeamRoleMemberGroups,
+} from './greenShared.js';
 
-function renderAsprakMobileTeamDetail(team, complaints) {
+function renderAsprakMobileTeamDetail(team, complaints, teamManage, roles) {
     const members = Array.isArray(team.members) ? team.members : [];
-    const roleOrder = ['PM', 'UIUX', 'FE', 'BE'];
-    const groupedRows = roleOrder.map((code) => ({
-        code,
-        title: roleModalSectionTitle(code),
-        members: members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === code),
-    }));
-
     const teamComplaints = (complaints || []).filter(
         (c) => Number(c.team_id) === Number(team.id)
     );
@@ -46,25 +44,11 @@ function renderAsprakMobileTeamDetail(team, complaints) {
                 `}
             </div>
 
-            <h2 class="text-[16px] font-bold text-[#486284]">Anggota kelompok</h2>
+            <h2 class="text-[16px] font-bold text-[#486284]">Anggota kelompok (${members.length}/5)</h2>
 
             <div class="space-y-2.5">
-                ${groupedRows.map((section) => `
-                    <div class="space-y-1">
-                        <p class="text-[12.5px] font-bold text-[#486284]">${escapeHtml(section.title)}</p>
-                        ${section.members.length === 0 ? `
-                            <div class="bg-[#EAF6EC] rounded-[8px] px-3.5 py-3 flex items-center gap-2.5 text-[13px] italic text-[#5F7693]">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242]/60 shrink-0')}
-                                <span>Belum ada anggota</span>
-                            </div>
-                        ` : section.members.map((member) => `
-                            <div class="bg-[#BFE6C8] rounded-[8px] px-3.5 py-3 flex items-center gap-2.5 text-[13.5px] font-medium text-[#181C1F]">
-                                ${roleIcon(section.code, 'w-4 h-4 text-[#308242] shrink-0')}
-                                <span class="truncate">${escapeHtml(member.name || member.email || 'Mahasiswa')}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                `).join('')}
+                ${renderTeamRoleMemberGroups(team, { canManageMembers: true, compact: true })}
+                ${renderTeamAddMemberPanel(team, teamManage, roles)}
             </div>
 
             <hr class="border-t-2 border-[#308242] my-1.5" />
@@ -112,10 +96,13 @@ function renderAsprakMobileTeamDetail(team, complaints) {
 
             <button
                 type="button"
-                data-action="asprak-close-mobile-team"
-                class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14.5px] rounded-[8px] shadow-xs cursor-pointer"
+                data-action="team-detail-done"
+                data-team-id="${team.id}"
+                data-scope="asprak"
+                ${teamManage?.busy ? 'disabled' : ''}
+                class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14.5px] rounded-[8px] shadow-xs cursor-pointer disabled:opacity-60"
             >
-                Selesai
+                ${teamManage?.busy ? 'Menyimpan...' : 'Selesai'}
             </button>
         </div>
     `;
@@ -153,8 +140,16 @@ function renderAsprakDashboard(state) {
 
             <!-- Striped Green Teams Table Card -->
             <div class="w-full max-w-[580px] shadow-[0_3px_14px_rgba(48,130,66,0.06)]">
-                <div class="border-[1.5px] border-[#308242] border-b-0 bg-white py-3 px-4 text-center">
+                <div class="border-[1.5px] border-[#308242] border-b-0 bg-white py-3 px-4 flex items-center justify-between gap-2">
                     <h2 class="text-[15.5px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
+                    <button
+                        type="button"
+                        data-action="team-open-create-custom"
+                        data-scope="asprak"
+                        class="px-3 py-1.5 rounded-[4px] bg-[#308242] hover:bg-[#256834] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                        + Buat Tim Custom
+                    </button>
                 </div>
 
                 <div class="border-[1.5px] border-[#308242] max-h-[320px] overflow-y-auto sipad-scroll-green bg-[#C5E9CD]">
@@ -198,7 +193,7 @@ function renderAsprakDashboard(state) {
         : null;
 
     const mobileView = selectedMobileTeam
-        ? renderAsprakMobileTeamDetail(selectedMobileTeam, complaints)
+        ? renderAsprakMobileTeamDetail(selectedMobileTeam, complaints, state.teamManage, state.asprak.roles)
         : `
             <div class="sm:hidden w-full max-w-[440px] mx-auto space-y-4 relative z-10 pb-6">
                 <div class="flex items-start justify-between gap-3">
@@ -209,7 +204,17 @@ function renderAsprakDashboard(state) {
                     ${flower8Petal('w-12 h-12 shrink-0', 'green')}
                 </div>
 
-                <h2 class="text-[16px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-[16px] font-bold text-[#486284]">Daftar Tim Bimbingan PAD</h2>
+                    <button
+                        type="button"
+                        data-action="team-open-create-custom"
+                        data-scope="asprak"
+                        class="px-3 py-1.5 rounded-[6px] bg-[#308242] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                        + Tim Custom
+                    </button>
+                </div>
 
                 ${teams.length === 0 ? `
                     <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[12px] p-6 text-center space-y-2.5">
@@ -265,6 +270,10 @@ export function renderAsprakView(state) {
         return renderGreenTeamResults({
             scope: 'asprak',
             canAssignAsprak: false,
+            canCreateCustomTeam: true,
+            canManageMembers: true,
+            teamManage: state.teamManage,
+            roles: state.asprak.roles,
             loading: state.asprak.loading,
             loaded: state.asprak.loaded,
             teams: state.asprak.teams,

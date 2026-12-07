@@ -1,9 +1,12 @@
 import { uiIcons } from '../icons.js';
+import { groupRoleSkills } from '../skills.js';
 import {
     escapeHtml,
+    formatDateIndo,
     formatIsoToIndoDate,
     formatShortRangeHeader,
     INDONESIAN_MONTHS,
+    roleCompactCode,
 } from '../utils.js';
 import {
     renderGreenComplaintDetail,
@@ -428,10 +431,13 @@ function renderControlTab(state) {
                 <button type="button" data-action="dosen-open-terms-modal" class="min-h-[38px] px-3 border border-[#8DD99D] bg-white text-[#308242] font-semibold text-[12px] rounded-[8px] cursor-pointer">
                     Syarat Pendaftaran
                 </button>
-                <button type="button" data-action="dosen-open-skills-modal" class="min-h-[38px] px-3 border border-[#8DD99D] bg-white text-[#308242] font-semibold text-[12px] rounded-[8px] cursor-pointer">
+                <button type="button" data-action="nav-tab" data-tab="dosen-skills" class="min-h-[38px] px-3 border border-[#8DD99D] bg-white text-[#308242] font-semibold text-[12px] rounded-[8px] cursor-pointer">
                     Kelola Skillset
                 </button>
             </div>
+            <button type="button" data-action="nav-tab" data-tab="dosen-audit-logs" class="w-full min-h-[38px] px-3 border border-[#8DD99D] bg-white text-[#308242] font-semibold text-[12px] rounded-[8px] cursor-pointer">
+                Audit Log Aktivitas
+            </button>
 
             <button
                 type="button"
@@ -575,15 +581,23 @@ function renderDesktopControl(state, ctx) {
                     </label>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div class="flex items-center gap-2">
-                        <button type="button" data-action="dosen-open-terms-modal" class="px-3 py-1.5 rounded-[4px] border border-[#8DD99D] bg-[#F3FBF5] hover:bg-[#E6F5EA] text-[#308242] text-[11.5px] font-semibold cursor-pointer">
-                            Atur Syarat & Tahun Ajaran
-                        </button>
-                        <button type="button" data-action="dosen-open-skills-modal" class="px-3 py-1.5 rounded-[4px] border border-[#8DD99D] bg-[#F3FBF5] hover:bg-[#E6F5EA] text-[#308242] text-[11.5px] font-semibold cursor-pointer">
-                            Kelola Skillset Peran
-                        </button>
-                    </div>
+                <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                        type="button"
+                        data-action="nav-tab"
+                        data-tab="dosen-skills"
+                        class="min-h-[42px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[4px] shadow-xs transition cursor-pointer"
+                    >
+                        Kelola Skillset Peran
+                    </button>
+                    <button
+                        type="button"
+                        data-action="nav-tab"
+                        data-tab="dosen-audit-logs"
+                        class="min-h-[42px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12.5px] rounded-[4px] shadow-xs transition cursor-pointer"
+                    >
+                        Audit Log
+                    </button>
                 </div>
 
                 <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
@@ -1140,6 +1154,474 @@ function renderBypassInner(d, bf, allStudents, exclusiveTeams) {
     `;
 }
 
+function renderSkillsManagementTab(state) {
+    const d = state.dosen;
+    const sp = d.skillsPage;
+    const roles = Array.isArray(d.roles) ? d.roles : [];
+    const activeRole = roles.find((r) => Number(r.id) === Number(sp.roleId)) || roles[0] || null;
+    const allRoleSkills = Array.isArray(activeRole?.skills) ? activeRole.skills : [];
+
+    // Map each skill id to its inferred category label from skills.js
+    const categoryBySkillId = new Map();
+    if (activeRole) {
+        const grouped = groupRoleSkills(activeRole);
+        for (const grp of grouped) {
+            for (const sk of grp.skills || []) {
+                categoryBySkillId.set(Number(sk.id), grp.title);
+            }
+        }
+    }
+
+    const q = String(sp.search || '').trim().toLowerCase();
+    const filteredSkills = q
+        ? allRoleSkills.filter((sk) => String(sk.name || '').toLowerCase().includes(q))
+        : allRoleSkills;
+
+    const roleTabsHtml = roles.map((r) => {
+        const isActive = Number(activeRole?.id) === Number(r.id);
+        const count = Array.isArray(r.skills) ? r.skills.length : 0;
+        const code = roleCompactCode(r.code, r.name);
+        return `
+            <button
+                type="button"
+                data-action="skills-pick-role"
+                data-role-id="${r.id}"
+                class="p-3 rounded-[6px] border text-left transition cursor-pointer ${isActive ? 'bg-[#308242] border-[#308242] text-white shadow-xs' : 'bg-white border-[#8DD99D] hover:bg-[#F3FBF5] text-[#1E293B]'}"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded ${isActive ? 'bg-white/20 text-white' : 'bg-[#C5E9CD] text-[#14532D]'}">${escapeHtml(code)}</span>
+                    <span class="text-[11.5px] font-semibold ${isActive ? 'text-white/90' : 'text-[#308242]'} tabular-nums">${count} Skill</span>
+                </div>
+                <p class="text-[13px] font-bold mt-2 truncate">${escapeHtml(r.name)}</p>
+            </button>
+        `;
+    }).join('');
+
+    const roleOptionsHtml = roles.map((r) => `
+        <option value="${r.id}" ${Number(sp.editingRoleId) === Number(r.id) ? 'selected' : ''}>
+            ${escapeHtml(r.name)} (${escapeHtml(roleCompactCode(r.code, r.name))})
+        </option>
+    `).join('');
+
+    const desktopRows = filteredSkills.length > 0
+        ? filteredSkills.map((sk, idx) => {
+            const isEditing = Number(sp.editingSkillId) === Number(sk.id);
+            const categoryTitle = categoryBySkillId.get(Number(sk.id)) || 'Keahlian Peran';
+
+            if (isEditing) {
+                return `
+                    <tr class="bg-[#F0FAF2] border-b border-[#B7E1C1]">
+                        <td class="py-2.5 px-3 text-[12px] text-[#64748B] tabular-nums w-[46px]">${idx + 1}</td>
+                        <td class="py-2.5 px-3" colspan="2">
+                            <div class="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-2">
+                                <input
+                                    type="text"
+                                    data-input="skills-edit-name"
+                                    value="${escapeHtml(sp.editingSkillName || '')}"
+                                    placeholder="Nama skillset..."
+                                    class="min-h-[36px] px-2.5 bg-white border border-[#308242] rounded-[4px] text-[12.5px] text-[#1E293B] focus:outline-none"
+                                />
+                                <select
+                                    data-action="skills-edit-role"
+                                    class="min-h-[36px] px-2.5 bg-white border border-[#308242] rounded-[4px] text-[12.5px] text-[#1E293B]"
+                                >
+                                    ${roleOptionsHtml}
+                                </select>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap w-[160px]">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    data-action="skills-save-edit"
+                                    ${sp.saving ? 'disabled' : ''}
+                                    class="px-2.5 py-1 rounded-[4px] bg-[#308242] hover:bg-[#256834] text-white text-[11.5px] font-semibold cursor-pointer disabled:opacity-55"
+                                >
+                                    ${sp.saving ? '...' : 'Simpan'}
+                                </button>
+                                <button
+                                    type="button"
+                                    data-action="skills-cancel-edit"
+                                    class="px-2.5 py-1 rounded-[4px] border border-[#CBD5E1] bg-white text-[#486284] text-[11.5px] font-semibold cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }
+
+            return `
+                <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-[#F8FCFA]'} border-b border-[#E2F3E7] last:border-b-0">
+                    <td class="py-2.5 px-3 text-[12px] text-[#64748B] tabular-nums w-[46px]">${idx + 1}</td>
+                    <td class="py-2.5 px-3 text-[12.5px] font-semibold text-[#1E293B]">${escapeHtml(sk.name)}</td>
+                    <td class="py-2.5 px-3 text-[11.5px] text-[#5F7693]">${escapeHtml(categoryTitle)}</td>
+                    <td class="py-2 px-3 text-center whitespace-nowrap w-[160px]">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                data-action="skills-start-edit"
+                                data-skill-id="${sk.id}"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#308242] bg-white hover:bg-[#EAF6EC] text-[#308242] text-[11.5px] font-semibold cursor-pointer"
+                            >
+                                ${uiIcons.pencil('w-3 h-3 text-[#308242]')}
+                                <span>Edit</span>
+                            </button>
+                            <button
+                                type="button"
+                                data-action="skills-open-delete"
+                                data-skill-id="${sk.id}"
+                                data-skill-name="${escapeHtml(sk.name)}"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-[11.5px] font-semibold cursor-pointer"
+                            >
+                                ${uiIcons.trash('w-3 h-3 text-rose-600')}
+                                <span>Hapus</span>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('')
+        : `
+            <tr>
+                <td colspan="4" class="py-8 px-4 text-center text-[13px] text-[#64748B]">
+                    ${q ? 'Tidak ada skillset yang cocok dengan pencarian.' : 'Belum ada skillset pada role ini.'}
+                </td>
+            </tr>
+        `;
+
+    const mobileCards = filteredSkills.length > 0
+        ? filteredSkills.map((sk) => {
+            const isEditing = Number(sp.editingSkillId) === Number(sk.id);
+            const categoryTitle = categoryBySkillId.get(Number(sk.id)) || 'Keahlian Peran';
+
+            if (isEditing) {
+                return `
+                    <div class="bg-[#F0FAF2] border border-[#308242] rounded-[10px] p-4 space-y-2.5">
+                        <input
+                            type="text"
+                            data-input="skills-edit-name"
+                            value="${escapeHtml(sp.editingSkillName || '')}"
+                            class="w-full min-h-[42px] px-3 bg-white border border-[#308242] rounded-[8px] text-[15px] text-[#1E293B]"
+                        />
+                        <select
+                            data-action="skills-edit-role"
+                            class="w-full min-h-[42px] px-3 bg-white border border-[#308242] rounded-[8px] text-[14px] text-[#1E293B]"
+                        >
+                            ${roleOptionsHtml}
+                        </select>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" data-action="skills-cancel-edit" class="min-h-[40px] border border-[#8DD99D] bg-white text-[#486284] font-semibold text-[13px] rounded-[8px] cursor-pointer">Batal</button>
+                            <button type="button" data-action="skills-save-edit" ${sp.saving ? 'disabled' : ''} class="min-h-[40px] bg-[#308242] text-white font-semibold text-[13px] rounded-[8px] cursor-pointer disabled:opacity-55">${sp.saving ? 'Menyimpan...' : 'Simpan'}</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-3.5 space-y-2">
+                    <div>
+                        <p class="text-[14px] font-bold text-[#181C1F]">${escapeHtml(sk.name)}</p>
+                        <p class="text-[11.5px] text-[#5F7693] mt-0.5">${escapeHtml(categoryTitle)}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" data-action="skills-start-edit" data-skill-id="${sk.id}" class="min-h-[38px] bg-white border border-[#308242] text-[#308242] font-semibold text-[12.5px] rounded-[8px] cursor-pointer">
+                            Edit
+                        </button>
+                        <button type="button" data-action="skills-open-delete" data-skill-id="${sk.id}" data-skill-name="${escapeHtml(sk.name)}" class="min-h-[38px] bg-white border border-rose-300 text-rose-700 font-semibold text-[12.5px] rounded-[8px] cursor-pointer">
+                            Hapus
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('')
+        : '<p class="text-[13px] text-center text-[#64748B] py-6">Tidak ada skillset untuk ditampilkan.</p>';
+
+    return `
+        <div class="w-full max-w-[820px] mx-auto space-y-5 relative z-10 pb-6">
+            <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] py-4 px-5 text-center shadow-[0_2px_10px_rgba(48,130,66,0.05)] relative">
+                <button
+                    type="button"
+                    data-action="dosen-back-control"
+                    class="hidden sm:inline-flex absolute left-4 top-1/2 -translate-y-1/2 items-center gap-1.5 text-[12px] font-semibold text-[#308242] hover:underline cursor-pointer"
+                >
+                    ${uiIcons.arrowLeft('w-3.5 h-3.5')}
+                    <span>Monitoring</span>
+                </button>
+                <h1 class="text-[24px] sm:text-[28px] font-semibold text-[#486284] tracking-tight">
+                    Kelola Skillset Peran
+                </h1>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${roleTabsHtml}
+            </div>
+
+            <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)] space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-[16px] font-bold text-[#181C1F]">
+                            ${escapeHtml(activeRole?.name || 'Pilih Peran')}
+                        </h2>
+                        <p class="text-[11.5px] text-[#5F7693]">
+                            Tambah, ubah, pindahkan role, atau hapus item skillset yang tampil di Form Profiling Mahasiswa.
+                        </p>
+                    </div>
+                    <span class="bg-[#C5E9CD] text-[#14532D] font-bold text-[11.5px] px-2.5 py-1 rounded-[4px]">
+                        ${allRoleSkills.length} Skillset
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5">
+                    <input
+                        type="text"
+                        data-input="skills-page-new-name"
+                        value="${escapeHtml(sp.newSkillName || '')}"
+                        placeholder="Ketik nama skillset baru untuk ${escapeHtml(activeRole?.name || 'role ini')}..."
+                        class="w-full min-h-[40px] px-3 bg-white border border-[#72C384] focus:border-[#308242] rounded-[4px] text-[14px] sm:text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                    <button
+                        type="button"
+                        data-action="skills-add-submit"
+                        ${sp.saving ? 'disabled' : ''}
+                        class="min-h-[40px] px-5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[13px] rounded-[4px] cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                        ${sp.saving ? 'Menyimpan...' : '+ Tambah Skill'}
+                    </button>
+                </div>
+
+                <div class="relative">
+                    <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+                        ${uiIcons.search('w-4 h-4 text-[#64748B]')}
+                    </span>
+                    <input
+                        type="search"
+                        data-input="skills-page-search"
+                        value="${escapeHtml(sp.search || '')}"
+                        placeholder="Cari skillset pada role ${escapeHtml(activeRole?.name || '')}..."
+                        class="w-full min-h-[38px] pl-9 pr-3 border border-[#8DD99D] focus:border-[#308242] rounded-[4px] text-[13px] text-[#1E293B] focus:outline-none"
+                    />
+                </div>
+
+                <div class="hidden sm:block border border-[#B7E1C1] rounded-[4px] overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-[#AEE2BA] text-[#143D20] text-[11.5px] font-bold">
+                            <tr>
+                                <th class="py-2.5 px-3 w-[46px]">No</th>
+                                <th class="py-2.5 px-3">Nama Skillset</th>
+                                <th class="py-2.5 px-3">Kategori</th>
+                                <th class="py-2.5 px-3 text-center w-[160px]">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${desktopRows}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="sm:hidden space-y-2.5">
+                    ${mobileCards}
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+const AUDIT_MODULE_LABELS = {
+    user: 'Manajemen User',
+    setting: 'Konfigurasi Sistem',
+    skill: 'Master Skillset',
+    evaluation: 'Evaluasi Peran',
+    team: 'Manajemen Tim',
+    project: 'Proyek Tim',
+    complaint: 'Pengaduan',
+    archival: 'Arsip Mahasiswa',
+};
+
+function renderAuditLogsTab(state) {
+    const al = state.dosen.auditLogs;
+    const items = Array.isArray(al.items) ? al.items : [];
+    const meta = al.meta || { current_page: 1, last_page: 1, per_page: 15, total: 0, visible_roles: [] };
+    const visibleRoles = Array.isArray(meta.visible_roles) ? meta.visible_roles : [];
+    const currentPage = Number(meta.current_page || 1);
+    const lastPage = Math.max(1, Number(meta.last_page || 1));
+    const total = Number(meta.total || items.length);
+    const perPage = Number(meta.per_page || 15);
+    const fromNum = total === 0 ? 0 : (currentPage - 1) * perPage + 1;
+    const toNum = total === 0 ? 0 : Math.min(total, fromNum + items.length - 1);
+    const isAdminViewer = String(state.user?.user_role || '').toLowerCase() === 'admin';
+
+    const visibleRoleNames = visibleRoles.length > 0
+        ? visibleRoles.map((r) => r.label).join(', ')
+        : 'Tidak ada tingkatan role di bawah Anda';
+
+    const roleFilterOptions = visibleRoles.map((r) => `
+        <option value="${escapeHtml(r.value)}" ${al.actorRole === r.value ? 'selected' : ''}>
+            ${escapeHtml(r.label)}
+        </option>
+    `).join('');
+
+    const moduleFilterOptions = Object.entries(AUDIT_MODULE_LABELS).map(([val, label]) => `
+        <option value="${escapeHtml(val)}" ${al.module === val ? 'selected' : ''}>
+            ${escapeHtml(label)}
+        </option>
+    `).join('');
+
+    const desktopRows = items.length > 0
+        ? items.map((item, idx) => `
+            <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-[#F8FCFA]'} border-b border-[#E2F3E7] last:border-b-0 hover:bg-[#EEF9F1] transition">
+                <td class="py-2.5 px-3 text-[11.5px] text-[#5F7693] whitespace-nowrap">${escapeHtml(formatDateIndo(item.created_at) || '-')}</td>
+                <td class="py-2.5 px-3 text-[12px]">
+                    <p class="font-semibold text-[#1E293B]">${escapeHtml(item.actor_name || item.actor_email || '-')}</p>
+                    <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded bg-[#E6F5EA] text-[#308242]">
+                        ${escapeHtml(item.actor_role_label || item.actor_role || '-')}
+                    </span>
+                </td>
+                <td class="py-2.5 px-3 text-[11.5px]">
+                    <span class="inline-block font-semibold px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569]">
+                        ${escapeHtml(AUDIT_MODULE_LABELS[item.module] || item.module || '-')}
+                    </span>
+                    <p class="text-[10.5px] font-mono text-[#64748B] mt-0.5">${escapeHtml(item.action || '-')}</p>
+                </td>
+                <td class="py-2.5 px-3 text-[12px] text-[#334155]">${escapeHtml(item.description || '-')}</td>
+                <td class="py-2 px-3 text-center whitespace-nowrap w-[86px]">
+                    <button
+                        type="button"
+                        data-action="audit-open-detail"
+                        data-log-id="${item.id}"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#308242] bg-white hover:bg-[#EAF7ED] text-[#308242] text-[11.5px] font-semibold cursor-pointer"
+                    >
+                        ${uiIcons.fileText('w-3.5 h-3.5 text-[#308242]')}
+                        <span>Detail</span>
+                    </button>
+                </td>
+            </tr>
+        `).join('')
+        : `
+            <tr>
+                <td colspan="5" class="py-8 px-4 text-center text-[13px] text-[#64748B]">
+                    Belum ada catatan audit log yang memenuhi filter saat ini.
+                </td>
+            </tr>
+        `;
+
+    const mobileCards = items.length > 0
+        ? items.map((item) => `
+            <div class="bg-[#EAF6EC] border border-[#B7E1C1] rounded-[10px] p-4 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-[13.5px] font-bold text-[#181C1F] truncate">${escapeHtml(item.actor_name || item.actor_email || '-')}</p>
+                        <p class="text-[11px] text-[#5F7693]">${escapeHtml(formatDateIndo(item.created_at) || '-')}</p>
+                    </div>
+                    <span class="text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#308242] text-white shrink-0">
+                        ${escapeHtml(item.actor_role_label || item.actor_role || '-')}
+                    </span>
+                </div>
+                <p class="text-[11px] font-mono text-[#486284]">${escapeHtml(AUDIT_MODULE_LABELS[item.module] || item.module)} • ${escapeHtml(item.action)}</p>
+                <p class="text-[12.5px] text-[#1E293B]">${escapeHtml(item.description || '-')}</p>
+                <button type="button" data-action="audit-open-detail" data-log-id="${item.id}" class="w-full min-h-[38px] bg-white border border-[#308242] text-[#308242] font-semibold text-[12.5px] rounded-[8px] cursor-pointer">
+                    Lihat Detail Perubahan
+                </button>
+            </div>
+        `).join('')
+        : '<p class="text-[13px] text-center text-[#64748B] py-6">Belum ada audit log.</p>';
+
+    const pageNumbers = Array.from({ length: lastPage }, (_, i) => i + 1)
+        .slice(Math.max(0, currentPage - 2), Math.max(3, currentPage + 1))
+        .map((pg) => `<button type="button" data-action="audit-page" data-page="${pg}" class="w-8 h-8 sm:w-7 sm:h-7 rounded-[6px] sm:rounded-[4px] text-[12px] font-bold flex items-center justify-center cursor-pointer ${pg === currentPage ? 'bg-[#308242] text-white' : 'border border-[#B7E1C1] text-[#475569] bg-white'}">${pg}</button>`).join('');
+
+    return `
+        <div class="w-full max-w-[880px] mx-auto space-y-5 relative z-10 pb-6">
+            <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] py-4 px-5 text-center shadow-[0_2px_10px_rgba(48,130,66,0.05)] relative">
+                <button
+                    type="button"
+                    data-action="nav-tab"
+                    data-tab="${isAdminViewer ? 'master-admin' : 'dosen-control'}"
+                    class="hidden sm:inline-flex absolute left-4 top-1/2 -translate-y-1/2 items-center gap-1.5 text-[12px] font-semibold text-[#308242] hover:underline cursor-pointer"
+                >
+                    ${uiIcons.arrowLeft('w-3.5 h-3.5')}
+                    <span>${isAdminViewer ? 'Master Admin' : 'Monitoring'}</span>
+                </button>
+                <h1 class="text-[24px] sm:text-[28px] font-semibold text-[#486284] tracking-tight">
+                    Audit Log Aktivitas
+                </h1>
+            </div>
+
+            ${al.error ? `
+                <div class="bg-red-50 border border-red-200 text-red-700 rounded-[6px] px-4 py-3 text-[13px]">
+                    ${escapeHtml(al.error)}
+                </div>
+            ` : ''}
+
+            <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)] space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-[1fr_170px_170px_auto] gap-2.5">
+                    <input
+                        type="search"
+                        data-input="audit-search"
+                        value="${escapeHtml(al.search || '')}"
+                        placeholder="Cari aktor, deskripsi, atau aksi..."
+                        class="w-full min-h-[38px] px-3 border border-[#72C384] rounded-[4px] text-[13px] text-[#1E293B] focus:outline-none focus:border-[#308242]"
+                    />
+                    <select data-action="audit-filter-role" class="min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]">
+                        <option value="">Semua Role</option>
+                        ${roleFilterOptions}
+                    </select>
+                    <select data-action="audit-filter-module" class="min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]">
+                        <option value="">Semua Modul</option>
+                        ${moduleFilterOptions}
+                    </select>
+                    <button
+                        type="button"
+                        data-action="audit-refresh"
+                        class="min-h-[38px] px-4 bg-[#EAF6EC] hover:bg-[#D5EEDC] border border-[#72C384] text-[#308242] font-semibold text-[12.5px] rounded-[4px] cursor-pointer"
+                    >
+                        Muat Ulang
+                    </button>
+                </div>
+
+                ${al.loading ? `
+                    <div class="py-10 text-center text-[13px] text-[#5F7693]">Memuat audit log...</div>
+                ` : `
+                    <div class="hidden sm:block border border-[#B7E1C1] rounded-[4px] overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-[#AEE2BA] text-[#143D20] text-[11.5px] font-bold">
+                                <tr>
+                                    <th class="py-2.5 px-3">Waktu</th>
+                                    <th class="py-2.5 px-3">Aktor</th>
+                                    <th class="py-2.5 px-3">Modul & Aksi</th>
+                                    <th class="py-2.5 px-3">Deskripsi Perubahan</th>
+                                    <th class="py-2.5 px-3 text-center w-[86px]">Detail</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${desktopRows}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="sm:hidden space-y-2.5">
+                        ${mobileCards}
+                    </div>
+                `}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748B]">
+                    <span>Showing ${fromNum}-${toNum} of ${total}</span>
+                    <div class="flex items-center gap-1">
+                        <button type="button" data-action="audit-page" data-page="${Math.max(1, currentPage - 1)}" ${currentPage <= 1 ? 'disabled' : ''} class="w-8 h-8 sm:w-7 sm:h-7 rounded-[6px] sm:rounded-[4px] border border-[#B7E1C1] flex items-center justify-center cursor-pointer disabled:opacity-40 bg-white">
+                            ${uiIcons.chevronLeft('w-3.5 h-3.5')}
+                        </button>
+                        ${pageNumbers}
+                        <button type="button" data-action="audit-page" data-page="${Math.min(lastPage, currentPage + 1)}" ${currentPage >= lastPage ? 'disabled' : ''} class="w-8 h-8 sm:w-7 sm:h-7 rounded-[6px] sm:rounded-[4px] border border-[#B7E1C1] flex items-center justify-center cursor-pointer disabled:opacity-40 bg-white">
+                            ${uiIcons.chevronRight('w-3.5 h-3.5')}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 export function renderDosenView(state) {
     const d = state.dosen;
 
@@ -1181,6 +1663,14 @@ export function renderDosenView(state) {
         return renderUserTab(state);
     }
 
+    if (state.activeTab === 'dosen-skills') {
+        return renderSkillsManagementTab(state);
+    }
+
+    if (state.activeTab === 'dosen-audit-logs') {
+        return renderAuditLogsTab(state);
+    }
+
     if (state.activeTab === 'dosen-bypass') {
         return renderBypassTab(state);
     }
@@ -1201,6 +1691,10 @@ export function renderDosenView(state) {
         return renderGreenTeamResults({
             scope: 'dosen',
             canAssignAsprak: true,
+            canCreateCustomTeam: true,
+            canManageMembers: true,
+            teamManage: state.teamManage,
+            roles: d.roles,
             loading: d.loading,
             loaded: d.loaded,
             teams: d.teams,

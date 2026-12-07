@@ -10,6 +10,7 @@ use App\Http\Requests\StoreStakeholderRequest;
 use App\Http\Resources\UserResource;
 use App\Models\StudentProfile;
 use App\Models\User;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -188,6 +189,8 @@ class StakeholderController extends Controller
             ], 422);
         }
 
+        $oldRole = $user->user_role instanceof UserRole ? $user->user_role->value : (string) $user->user_role;
+
         DB::transaction(function () use ($user, $normalizedRole, $request) {
             $user->user_role = $normalizedRole;
             $user->save();
@@ -211,6 +214,20 @@ class StakeholderController extends Controller
         });
 
         $user->load('studentProfile');
+
+        AuditLogService::record(
+            $request,
+            'user.assign_role',
+            'user',
+            "Mengubah peran akses {$user->email} dari {$oldRole} menjadi {$normalizedRole}.",
+            [
+                'target_type' => 'User',
+                'target_id' => $user->id,
+                'target_user' => $user,
+                'old_values' => ['user_role' => $oldRole],
+                'new_values' => ['user_role' => $normalizedRole],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',

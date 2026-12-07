@@ -1047,9 +1047,147 @@ export function renderGreenComplaintDetail(complaint, loading = false, opts = {}
     return `${desktopView}${mobileView}`;
 }
 
+export function renderTeamRoleMemberGroups(team, { canManageMembers = false, compact = false } = {}) {
+    const members = Array.isArray(team?.members) ? team.members : [];
+    const roleSections = [
+        { code: 'PM', label: 'Project Manager' },
+        { code: 'UIUX', label: 'UI/UX' },
+        { code: 'FE', label: 'Front End' },
+        { code: 'BE', label: 'Back End' },
+    ];
+
+    const otherMembers = members.filter(
+        (m) => !['PM', 'UIUX', 'FE', 'BE'].includes(normalizeRoleCode(m.role?.code || m.role?.name))
+    );
+    if (otherMembers.length > 0) {
+        roleSections.push({ code: 'OTHER', label: 'Belum Ada Role' });
+    }
+
+    return roleSections.map((sec) => {
+        const matched = sec.code === 'OTHER'
+            ? otherMembers
+            : members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === sec.code);
+
+        return `
+            <div class="space-y-1">
+                <p class="text-[12px] font-bold text-[#486284]">${escapeHtml(sec.label)}</p>
+                ${matched.length === 0 ? `
+                    <div class="bg-[#F3FBF5] border border-[#B7E1C1] rounded-[6px] sm:rounded-[4px] px-3 ${compact ? 'py-2' : 'py-2'} flex items-center gap-2 text-[12px] italic text-[#5F7693]">
+                        ${roleIcon(sec.code, 'w-4 h-4 text-[#72C384] shrink-0')}
+                        <span>Belum ada anggota</span>
+                    </div>
+                ` : matched.map((member) => `
+                    <div class="bg-[#C5E9CD] border border-[#72C384] rounded-[6px] sm:rounded-[4px] px-3 py-2 flex items-center justify-between gap-2 text-[12.5px] font-medium text-[#181C1F]">
+                        <span class="flex items-center gap-2 min-w-0">
+                            ${roleIcon(sec.code, 'w-4 h-4 text-[#308242] shrink-0')}
+                            <span class="truncate">${escapeHtml(member.name || member.email || 'Mahasiswa')}</span>
+                            ${member.nim ? `<span class="text-[11px] text-[#14532D]/80 tabular-nums shrink-0">(${escapeHtml(member.nim)})</span>` : ''}
+                        </span>
+                        ${canManageMembers ? `
+                            <button
+                                type="button"
+                                data-action="team-remove-member"
+                                data-team-id="${team.id}"
+                                data-user-id="${member.user_id}"
+                                data-member-name="${escapeHtml(member.name || member.email || 'Mahasiswa')}"
+                                title="Keluarkan dari Tim"
+                                class="px-2 py-0.5 rounded-[4px] bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-[11px] font-semibold cursor-pointer shrink-0 transition"
+                            >
+                                Hapus
+                            </button>
+                        ` : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }).join('');
+}
+
+export function renderTeamAddMemberPanel(team, teamManage = {}, roles = []) {
+    const members = Array.isArray(team?.members) ? team.members : [];
+    if (members.length >= 5) {
+        return `
+            <div class="bg-[#EAF6EC] border border-[#8DD99D] rounded-[6px] px-3 py-2 text-[12px] font-medium text-[#14532D]">
+                Tim sudah mencapai batas maksimal 5 anggota.
+            </div>
+        `;
+    }
+
+    const available = Array.isArray(teamManage?.availableStudents) ? teamManage.availableStudents : [];
+    const loadingAvailable = Boolean(teamManage?.loadingAvailable);
+    const busy = Boolean(teamManage?.busy);
+    const hasPm = members.some((m) => normalizeRoleCode(m.role?.code || m.role?.name) === 'PM');
+    const isFifthSlot = members.length === 4;
+    const blockPmRole = isFifthSlot || (team?.team_type === 'internal' && hasPm);
+
+    const studentOptions = available.length > 0
+        ? available.map((s) => {
+            const label = s.display_label || `${s.name || s.email} - ${s.nim || '-'} (${s.role_1_code || '-'}/${s.role_2_code || '-'})`;
+            return `<option value="${s.user_id}" ${Number(teamManage?.selectedStudentId) === Number(s.user_id) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('')
+        : '<option value="">Tidak ada mahasiswa yang belum punya tim</option>';
+
+    const roleList = Array.isArray(roles) ? roles : [];
+    const roleOptions = roleList.map((r) => {
+        const code = String(r.code || '').toUpperCase();
+        const disabled = blockPmRole && code === 'PM';
+        return `
+            <option value="${r.id}" ${Number(teamManage?.selectedRoleId) === Number(r.id) ? 'selected' : ''} ${disabled ? 'disabled' : ''}>
+                ${escapeHtml(r.name)} (${escapeHtml(code)})${disabled ? ' — tidak tersedia' : ''}
+            </option>
+        `;
+    }).join('');
+
+    return `
+        <div class="border border-[#72C384] bg-[#F8FCFA] rounded-[6px] p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-[12px] font-bold text-[#308242]">Tambah Anggota (${members.length}/5)</p>
+                ${loadingAvailable ? '<span class="text-[11px] text-[#5F7693]">Memuat daftar...</span>' : ''}
+            </div>
+
+            ${isFifthSlot ? `
+                <p class="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[4px] px-2.5 py-1.5">
+                    Warning: Anggota ke-5 tidak boleh menjadi PM kedua.
+                </p>
+            ` : ''}
+
+            <select
+                data-action="team-pick-available-student"
+                class="w-full min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]"
+            >
+                <option value="">-- Pilih Mahasiswa --</option>
+                ${studentOptions}
+            </select>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+                <select
+                    data-action="team-pick-member-role"
+                    class="flex-1 min-w-0 truncate min-h-[38px] px-2.5 border border-[#72C384] rounded-[4px] bg-white text-[12.5px] text-[#1E293B]"
+                >
+                    <option value="">${isFifthSlot ? '-- Pilih Role Anggota ke-5 (Selain PM) --' : 'Role (Otomatis/Profile)'}</option>
+                    ${roleOptions}
+                </select>
+                <button
+                    type="button"
+                    data-action="team-add-member"
+                    data-team-id="${team.id}"
+                    ${!teamManage?.selectedStudentId || busy ? 'disabled' : ''}
+                    class="min-h-[38px] px-4 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] rounded-[4px] cursor-pointer disabled:opacity-55 shrink-0"
+                >
+                    ${busy ? 'Menambahkan...' : '+ Tambah Anggota'}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
 export function renderGreenTeamResults({
-    scope, // 'dosen' | 'practitioner'
+    scope, // 'dosen' | 'practitioner' | 'asprak'
     canAssignAsprak = false,
+    canCreateCustomTeam = false,
+    canManageMembers = false,
+    teamManage = {},
+    roles = [],
     loading = false,
     loaded = false,
     teams = [],
@@ -1084,14 +1222,22 @@ export function renderGreenTeamResults({
     const desktopRows = pageRows.length > 0
         ? pageRows.map((t, idx) => {
             const asprakName = t.supervisor?.name || t.supervisor?.email || '-';
-            const projectName = t.project?.project_name || '-';
+            const projectName = t.project?.project_name || t.name || '-';
             const poName = t.project?.owner_display_name || t.project?.owner?.name || '-';
+            const memberCount = Number(t.members_count ?? t.members?.length ?? 0);
+            const customBadge = t.is_custom
+                ? '<span class="ml-1.5 inline-block text-[10px] font-semibold bg-[#E6F5EA] text-[#308242] border border-[#8DD99D] px-1.5 py-0.5 rounded">Custom</span>'
+                : '';
             const incompleteBadge = t.team_type === 'internal' && t.is_complete === false
                 ? '<span class="ml-1.5 inline-block text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-300 px-1.5 py-0.5 rounded">Komposisi Belum Lengkap</span>'
                 : '';
             return `
                 <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-[#F8FCFA]'} border-b border-[#E2F3E7] last:border-b-0 hover:bg-[#EEF9F1] transition">
-                    <td class="py-2.5 px-3 text-[12px] font-medium text-[#334155] tabular-nums whitespace-nowrap">${t.id}${incompleteBadge}</td>
+                    <td class="py-2.5 px-3 text-[12px] font-medium text-[#334155] tabular-nums whitespace-nowrap">
+                        Kelompok ${t.id}
+                        <span class="ml-1 text-[10.5px] text-[#5F7693]">(${memberCount} Mhs)</span>
+                        ${customBadge}${incompleteBadge}
+                    </td>
                     <td class="py-2.5 px-3 text-[12px] text-[#334155]">${escapeHtml(asprakName)}</td>
                     <td class="py-2.5 px-3 text-[12px] text-[#1E293B] font-medium">${escapeHtml(projectName)}</td>
                     <td class="py-2.5 px-3 text-[12px] text-[#475569]">${escapeHtml(poName)}</td>
@@ -1126,9 +1272,22 @@ export function renderGreenTeamResults({
             </div>
 
             <div class="bg-white border-[1.5px] border-[#308242] rounded-[4px] p-4 sm:p-5 shadow-[0_3px_14px_rgba(48,130,66,0.06)] space-y-4">
-                <div>
-                    <h2 class="text-[16px] font-bold text-[#181C1F]">Tim PAD</h2>
-                    <p class="text-[11.5px] text-[#5F7693] mt-0.5">Total : ${total} Kelompok</p>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-[16px] font-bold text-[#181C1F]">Tim PAD</h2>
+                        <p class="text-[11.5px] text-[#5F7693] mt-0.5">Total : ${total} Kelompok</p>
+                    </div>
+                    ${canCreateCustomTeam ? `
+                        <button
+                            type="button"
+                            data-action="team-open-create-custom"
+                            data-scope="${scope}"
+                            class="min-h-[36px] px-3.5 bg-[#308242] hover:bg-[#256834] text-white font-semibold text-[12px] rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer transition"
+                        >
+                            ${uiIcons.userPlus('w-3.5 h-3.5 text-white')}
+                            <span>+ Buat Tim Custom</span>
+                        </button>
+                    ` : ''}
                 </div>
 
                 <div class="border border-[#B7E1C1] rounded-[4px] overflow-x-auto">
@@ -1271,13 +1430,21 @@ export function renderGreenTeamResults({
                     <h2 class="text-[17px] font-bold text-[#486284]">Detail Kelompok ${previewTeam.id}</h2>
                     <div class="space-y-2">
                         ${roleOrder.map((code) => {
-                            const m = previewMembers.find((mb) => normalizeRoleCode(mb.role?.code || mb.role?.name) === code);
-                            return `
+                            const matched = previewMembers.filter((mb) => normalizeRoleCode(mb.role?.code || mb.role?.name) === code);
+                            if (matched.length === 0) {
+                                return `
+                                    <div class="flex items-center gap-2.5 text-[13.5px] text-[#486284]">
+                                        ${roleIcon(code, 'w-4 h-4 text-[#308242] shrink-0')}
+                                        <span class="truncate">-</span>
+                                    </div>
+                                `;
+                            }
+                            return matched.map((m) => `
                                 <div class="flex items-center gap-2.5 text-[13.5px] text-[#486284]">
                                     ${roleIcon(code, 'w-4 h-4 text-[#308242] shrink-0')}
                                     <span class="truncate">${escapeHtml(m?.name || m?.email || '-')}</span>
                                 </div>
-                            `;
+                            `).join('');
                         }).join('')}
                     </div>
                     <div class="pt-1 space-y-1">
@@ -1345,21 +1512,10 @@ export function renderGreenTeamResults({
                     </button>
                 </div>
 
-                <h2 class="text-[20px] font-bold text-[#486284] pt-1">Anggota kelompok</h2>
+                <h2 class="text-[20px] font-bold text-[#486284] pt-1">Anggota kelompok (${members.length}/5)</h2>
                 <div class="space-y-2.5">
-                    ${roleSections.map((sec) => {
-                        const matched = members.filter((m) => normalizeRoleCode(m.role?.code || m.role?.name) === sec.code);
-                        const memberNames = matched.map((m) => m.name || m.email).join(', ') || '-';
-                        return `
-                            <div class="space-y-1">
-                                <p class="text-[12.5px] font-semibold text-[#486284]">${escapeHtml(sec.label)}</p>
-                                <div class="bg-[#BFE6C8] rounded-[8px] px-3.5 py-3 flex items-center gap-2.5 text-[13.5px] font-medium text-[#486284]">
-                                    ${roleIcon(sec.code, 'w-4 h-4 text-[#308242] shrink-0')}
-                                    <span class="truncate">${escapeHtml(memberNames)}</span>
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
+                    ${renderTeamRoleMemberGroups(selectedTeam, { canManageMembers, compact: true })}
+                    ${canManageMembers ? renderTeamAddMemberPanel(selectedTeam, teamManage, roles) : ''}
                 </div>
 
                 <h2 class="text-[20px] font-bold text-[#486284] pt-1">Asisten Praktikum</h2>
@@ -1410,10 +1566,12 @@ export function renderGreenTeamResults({
 
                 <button
                     type="button"
-                    data-action="${scope}-close-team-detail"
-                    class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14px] rounded-[8px] shadow-xs cursor-pointer"
+                    data-action="${canManageMembers ? 'team-detail-done' : `${scope}-close-team-detail`}"
+                    ${canManageMembers ? `data-team-id="${selectedTeam.id}" data-scope="${scope}"` : ''}
+                    ${canManageMembers && teamManage?.busy ? 'disabled' : ''}
+                    class="w-full min-h-[46px] bg-[#308242] active:bg-[#256834] text-white font-semibold text-[14px] rounded-[8px] shadow-xs cursor-pointer disabled:opacity-60"
                 >
-                    Selesai
+                    ${canManageMembers && teamManage?.busy ? 'Menyimpan...' : 'Selesai'}
                 </button>
             </div>
         `;
@@ -1421,11 +1579,15 @@ export function renderGreenTeamResults({
         const mobileTeamCards = pageRows.length > 0
             ? pageRows.map((t) => {
                 const asprakName = t.supervisor?.name || t.supervisor?.email || '-';
-                const projectName = t.project?.project_name || '-';
+                const projectName = t.project?.project_name || t.name || '-';
                 const poName = t.project?.owner_display_name || t.project?.owner?.name || '-';
+                const memberCount = Number(t.members_count ?? t.members?.length ?? 0);
                 return `
                     <div class="bg-[#CBEAD2] rounded-[10px] p-4 space-y-2.5">
-                        <p class="text-[13px] font-bold text-[#308242]">Kelompok ${t.id}</p>
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[13px] font-bold text-[#308242]">Kelompok ${t.id} (${memberCount} Mhs)</p>
+                            ${t.is_custom ? '<span class="text-[10.5px] font-bold bg-white text-[#308242] px-2 py-0.5 rounded">Custom</span>' : ''}
+                        </div>
                         <p class="text-[15.5px] font-bold text-[#486284] leading-snug">${escapeHtml(projectName)}</p>
                         <div class="space-y-1 text-[12px]">
                             <div>
@@ -1465,9 +1627,21 @@ export function renderGreenTeamResults({
                     <h1 class="text-[24px] font-bold text-[#486284] tracking-tight">Hasil Pengacakan</h1>
                     ${flower8Petal('w-10 h-10 shrink-0', 'green')}
                 </div>
-                <div class="space-y-0.5">
-                    <h2 class="text-[17px] font-bold text-[#486284]">Tim PAD</h2>
-                    <p class="text-[12.5px] text-[#5F7693]">Total : ${total} Kelompok</p>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <h2 class="text-[17px] font-bold text-[#486284]">Tim PAD</h2>
+                        <p class="text-[12.5px] text-[#5F7693]">Total : ${total} Kelompok</p>
+                    </div>
+                    ${canCreateCustomTeam ? `
+                        <button
+                            type="button"
+                            data-action="team-open-create-custom"
+                            data-scope="${scope}"
+                            class="min-h-[38px] px-3 bg-[#308242] text-white font-semibold text-[12px] rounded-[8px] cursor-pointer"
+                        >
+                            + Tim Custom
+                        </button>
+                    ` : ''}
                 </div>
 
                 <div class="space-y-3">
