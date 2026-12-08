@@ -345,7 +345,7 @@ class UserController extends Controller
         ]);
 
         try {
-            $import = new KrsWhitelistImport;
+            $import = new KrsWhitelistImport($request->user()?->id);
             Excel::import($import, $request->file('file'));
 
             $totalImported = $import->getImportedCount();
