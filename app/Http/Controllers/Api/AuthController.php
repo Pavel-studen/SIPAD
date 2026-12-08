@@ -29,6 +29,10 @@ class AuthController extends Controller
             $driver->redirectUrl((string) $request->input('redirect_uri'));
         }
 
+        if ($request->input('platform') === 'mobile' || $request->boolean('mobile')) {
+            $driver->with(['state' => 'sipad_mobile']);
+        }
+
         $url = $driver->redirect()->getTargetUrl();
 
         return response()->json([
@@ -154,7 +158,7 @@ class AuthController extends Controller
             'message' => 'Autentikasi SSO UGM berhasil.',
             'token' => $token,
             'token_type' => 'Bearer',
-            'user' => new UserResource($user->load('studentProfile')),
+            'user' => new UserResource($user->load(['studentProfile', 'evaluation'])),
         ]);
     }
 
@@ -163,7 +167,7 @@ class AuthController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load('studentProfile');
+        $user = $request->user()->load(['studentProfile', 'evaluation']);
 
         return response()->json([
             'status' => 'success',

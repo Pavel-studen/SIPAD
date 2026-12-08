@@ -276,6 +276,73 @@ $registerRoutes = function () {
 
     Route::match(['put', 'patch'], '/stakeholders/{user}/role', [StakeholderController::class, 'assignRole'])->name('stakeholders.assign-role');
     Route::post('/stakeholders/assign-role', [StakeholderController::class, 'assignRole'])->name('stakeholders.assign-role-by-email');
+
+    // J. Local / Testing Dev Sandbox Helpers for Mobile Client (CSRF-free)
+    if (app()->environment('local', 'testing')) {
+        Route::prefix('dev')->as('dev.')->group(function () {
+            Route::get('/users', function () {
+                $students = \App\Models\User::where('user_role', \App\Enums\UserRole::Student)
+                    ->where('status', 'active')
+                    ->with('studentProfile')
+                    ->select('id', 'name', 'email', 'user_role', 'status')
+                    ->latest('id')
+                    ->limit(50)
+                    ->get();
+
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Daftar mahasiswa aktif berhasil diambil.',
+                    'data' => $students,
+                ]);
+            })->name('users');
+
+            Route::post('/generate-token', function (\Illuminate\Http\Request $request) {
+                $email = strtolower(trim((string) $request->input('email')));
+                $user = \App\Models\User::where('email', $email)->first();
+
+                $rawRole = (string) ($request->input('user_role') ?? $request->input('role') ?? 'student');
+                $roleEnum = \App\Enums\UserRole::tryFrom(\App\Enums\UserRole::normalize($rawRole) ?? 'student')
+                    ?? \App\Enums\UserRole::Student;
+
+                if (! $user) {
+                    if ($request->boolean('create_if_missing', true)) {
+                        $user = \App\Models\User::create([
+                            'name' => $request->input('name') ?: 'Dev '.ucfirst($roleEnum->value),
+                            'email' => $email ?: 'dev.'.$roleEnum->value.'@mail.ugm.ac.id',
+                            'user_role' => $roleEnum,
+                            'status' => 'active',
+                        ]);
+
+                        if ($roleEnum === \App\Enums\UserRole::Student) {
+                            \App\Models\StudentProfile::create([
+                                'user_id' => $user->id,
+                                'nim' => $request->input('nim') ?: '21/'.rand(100000, 999999).'/SV/19000',
+                                'is_bypass' => $request->boolean('is_bypass', false),
+                            ]);
+                        }
+                    } else {
+                        return response()->json([
+                            'status' => 'error',
+                            'message' => 'Pengguna dengan email "'.$email.'" tidak ditemukan.',
+                        ], 404);
+                    }
+                } elseif ($user->studentProfile && $request->has('is_bypass')) {
+                    $user->studentProfile->is_bypass = $request->boolean('is_bypass');
+                    $user->studentProfile->save();
+                }
+
+                $token = $user->createToken('mobile-dev-token')->plainTextToken;
+
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Token Sanctum berhasil dibuat untuk '.$user->email,
+                    'token' => $token,
+                    'token_type' => 'Bearer',
+                    'user' => new \App\Http\Resources\UserResource($user->load(['studentProfile', 'evaluation'])),
+                ]);
+            })->name('generate-token');
+        });
+    }
 };
 
 // Route group with API versioning prefix (v1)

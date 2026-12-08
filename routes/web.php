@@ -102,7 +102,49 @@ Route::get('/404', function () {
     return response()->view('errors.404', [], 404);
 })->name('error.404');
 
-Route::get('/auth/sso-return', function () {
+Route::get('/auth/sso-return', function (Request $request) {
+    if ($request->query('state') === 'sipad_mobile') {
+        $queryParams = array_filter([
+            'code' => $request->query('code'),
+            'error' => $request->query('error'),
+            'error_description' => $request->query('error_description'),
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $deepLink = 'com.example.sipad://auth/callback'.(empty($queryParams) ? '' : '?'.http_build_query($queryParams));
+        $escapedDeepLink = htmlspecialchars($deepLink, ENT_QUOTES, 'UTF-8');
+        $jsonDeepLink = json_encode($deepLink, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+        $html = <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kembali ke Aplikasi SIPAD</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f8fbff; color: #181c1f; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
+        .card { max-width: 400px; width: 100%; background: #fff; border: 1px solid #83b9ef; border-radius: 14px; padding: 24px; text-align: center; box-shadow: 0 8px 24px rgba(7,115,223,0.12); }
+        h1 { font-size: 20px; color: #486284; margin: 0 0 8px; }
+        p { font-size: 14px; color: #5f7693; margin: 0 0 20px; line-height: 1.5; }
+        a.btn { display: inline-block; background: #0773df; color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 20px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Autentikasi Google Selesai</h1>
+        <p>Mengalihkan Anda kembali ke aplikasi mobile SIPAD...</p>
+        <a class="btn" href="{$escapedDeepLink}">Buka Aplikasi SIPAD</a>
+    </div>
+    <script>
+        window.location.replace({$jsonDeepLink});
+    </script>
+</body>
+</html>
+HTML;
+
+        return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
     return view('student.portal', ['initialSection' => 'pilih-peran']);
 })->name('student.sso-return');
 
