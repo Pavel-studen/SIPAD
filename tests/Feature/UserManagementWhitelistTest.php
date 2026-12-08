@@ -238,6 +238,135 @@ class UserManagementWhitelistTest extends TestCase
         $this->assertDatabaseHas('student_profiles', ['nim' => '23/500003/SV/10003', 'is_bypass' => 0]);
     }
 
+    public function test_import_krs_whitelist_supports_optional_user_role_and_student_final_role_id(): void
+    {
+        $this->seed(RoleSeeder::class);
+
+        $lecturer = User::factory()->lecturer()->create();
+        Sanctum::actingAs($lecturer);
+
+        $rolePm = Role::where('code', 'PM')->firstOrFail();
+        $roleFe = Role::where('code', 'FE')->firstOrFail();
+
+        // Pre-existing student with role_1_id and final_role_id to ensure blank optional columns do not overwrite them
+        $existingStudent = User::factory()->student()->create([
+            'email' => 'existing.student@mail.ugm.ac.id',
+            'name' => 'Existing Student',
+        ]);
+        StudentProfile::create([
+            'user_id' => $existingStudent->id,
+            'nim' => '23/500099/SV/10099',
+            'is_bypass' => false,
+            'role_1_id' => $rolePm->id,
+        ]);
+        StudentRoleEvaluation::create([
+            'user_id' => $existingStudent->id,
+            'final_role_id' => $rolePm->id,
+            'updated_by' => $lecturer->id,
+        ]);
+
+        $csvContent = "email,nim,name,user_role,student_final_role_id\n"
+            ."mhs.role1@mail.ugm.ac.id,23/500101/SV/10101,Mahasiswa Role Satu,student,{$rolePm->id}\n"
+            ."mhs.role2@mail.ugm.ac.id,23/500102/SV/10102,Mahasiswa Default Role,,{$roleFe->id}\n"
+            ."mhs.empty@mail.ugm.ac.id,23/500103/SV/10103,Mahasiswa Kosong Opsional,,\n"
+            ."existing.student@mail.ugm.ac.id,23/500099/SV/10099,Existing Student Updated,,\n"
+            ."staff.admin@mail.ugm.ac.id,,Admin Baru,admin,\n"
+            ."staff.dosen@mail.ugm.ac.id,,Dosen Alias,dosen,\n"
+            ."staff.asprak@mail.ugm.ac.id,,Asprak Baru,assistant,\n"
+            ."staff.praktisi@mail.ugm.ac.id,,Praktisi Baru,practitioner,\n"
+            ."bad.userrole@mail.ugm.ac.id,23/500104/SV/10104,Invalid User Role,superadmin,\n"
+            ."bad.roletext@mail.ugm.ac.id,23/500105/SV/10105,Non Numeric Final Role,student,PM\n"
+            ."bad.rolezero@mail.ugm.ac.id,23/500106/SV/10106,Zero Final Role,student,0\n"
+            ."bad.rolemissing@mail.ugm.ac.id,23/500107/SV/10107,Missing Final Role,student,999\n"
+            ."bad.nonstudentrole@mail.ugm.ac.id,,Admin With Final Role,admin,{$rolePm->id}\n";
+
+        $file = UploadedFile::fake()->createWithContent('daftar_krs_extended.csv', $csvContent);
+
+        $response = $this->postJson('/api/users/whitelist/import', [
+            'file' => $file,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJson([
+                'status' => 'success',
+                'total_imported' => 8,
+            ])
+            ->assertJsonCount(5, 'errors');
+
+        // 1. Student with explicit user_role=student and valid student_final_role_id
+        $mhs1 = User::where('email', 'mhs.role1@mail.ugm.ac.id')->firstOrFail();
+        $this->assertSame('student', $mhs1->user_role->value);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $mhs1->id,
+            'nim' => '23/500101/SV/10101',
+            'role_1_id' => $rolePm->id,
+        ]);
+        $this->assertDatabaseHas('student_role_evaluations', [
+            'user_id' => $mhs1->id,
+            'final_role_id' => $rolePm->id,
+            'updated_by' => $lecturer->id,
+        ]);
+
+        // 2. Student with blank user_role (defaults to student) and valid student_final_role_id
+        $mhs2 = User::where('email', 'mhs.role2@mail.ugm.ac.id')->firstOrFail();
+        $this->assertSame('student', $mhs2->user_role->value);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $mhs2->id,
+            'role_1_id' => $roleFe->id,
+        ]);
+        $this->assertDatabaseHas('student_role_evaluations', [
+            'user_id' => $mhs2->id,
+            'final_role_id' => $roleFe->id,
+            'updated_by' => $lecturer->id,
+        ]);
+
+        // 3. Student with both optional columns empty -> approved without evaluation record
+        $mhsEmpty = User::where('email', 'mhs.empty@mail.ugm.ac.id')->firstOrFail();
+        $this->assertSame('student', $mhsEmpty->user_role->value);
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $mhsEmpty->id,
+            'nim' => '23/500103/SV/10103',
+            'role_1_id' => null,
+        ]);
+        $this->assertDatabaseMissing('student_role_evaluations', [
+            'user_id' => $mhsEmpty->id,
+        ]);
+
+        // 4. Existing student re-imported with empty optional columns keeps existing role_1_id & final_role_id
+        $this->assertDatabaseHas('student_profiles', [
+            'user_id' => $existingStudent->id,
+            'role_1_id' => $rolePm->id,
+        ]);
+        $this->assertDatabaseHas('student_role_evaluations', [
+            'user_id' => $existingStudent->id,
+            'final_role_id' => $rolePm->id,
+        ]);
+
+        // 5. Non-student users created with normalized role and no student profile or evaluation
+        foreach ([
+            'staff.admin@mail.ugm.ac.id' => 'admin',
+            'staff.dosen@mail.ugm.ac.id' => 'lecturer',
+            'staff.asprak@mail.ugm.ac.id' => 'assistant',
+            'staff.praktisi@mail.ugm.ac.id' => 'practitioner',
+        ] as $staffEmail => $expectedRole) {
+            $staff = User::where('email', $staffEmail)->firstOrFail();
+            $this->assertSame($expectedRole, $staff->user_role->value);
+            $this->assertDatabaseMissing('student_profiles', ['user_id' => $staff->id]);
+            $this->assertDatabaseMissing('student_role_evaluations', ['user_id' => $staff->id]);
+        }
+
+        // 6. Invalid rows were rejected
+        foreach ([
+            'bad.userrole@mail.ugm.ac.id',
+            'bad.roletext@mail.ugm.ac.id',
+            'bad.rolezero@mail.ugm.ac.id',
+            'bad.rolemissing@mail.ugm.ac.id',
+            'bad.nonstudentrole@mail.ugm.ac.id',
+        ] as $rejectedEmail) {
+            $this->assertDatabaseMissing('users', ['email' => $rejectedEmail]);
+        }
+    }
+
     /**
      * 5. POST /api/teams/exclusive tests
      */

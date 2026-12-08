@@ -84,13 +84,26 @@ class AuthController extends Controller
         }
 
         // 2. Verifikasi domain mail.ugm.ac.id
-        $email = strtolower(trim((string) $googleUser->getEmail()));
-        $requiredDomain = '@mail.ugm.ac.id';
+       $email = strtolower(trim((string) $googleUser->getEmail()));
 
-        if (! str_ends_with($email, $requiredDomain)) {
+        $allowedDomains = [
+            '@mail.ugm.ac.id',
+            '@ugm.ac.id',
+        ];
+
+        $allowed = false;
+
+        foreach ($allowedDomains as $domain) {
+            if (str_ends_with($email, $domain)) {
+                $allowed = true;
+                break;
+            }
+        }
+
+        if (! $allowed) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id yang diizinkan untuk login.',
+                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id atau @ugm.ac.id yang diizinkan untuk login.',
             ], 403);
         }
 
