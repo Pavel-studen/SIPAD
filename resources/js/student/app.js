@@ -106,6 +106,7 @@ const TAB_PATH_MAP = {
     pengaduan: '/pengaduan',
     'asprak-dashboard': '/asisten',
     'asprak-project': '/asisten/input-proyek',
+    'asprak-complaints': '/asisten/pengaduan',
     'master-admin': '/master-admin',
     'dosen-control': '/dosen/control',
     'dosen-students': '/dosen/mahasiswa',
@@ -161,7 +162,8 @@ function getTabFromPath(pathname) {
     if (pathname.includes('/praktisi/input-proyek')) return 'practitioner-project';
     if (pathname.startsWith('/praktisi') || pathname.startsWith('/practitioner')) return 'practitioner-students';
     if (pathname.includes('/asisten/input-proyek') || pathname.includes('/asprak/input-proyek')) return 'asprak-project';
-    if (pathname.includes('/asisten/pengaduan/')) return 'asprak-complaint';
+    if (pathname.includes('/asisten/pengaduan/') || pathname.includes('/asprak/pengaduan/')) return 'asprak-complaint';
+    if (pathname.includes('/asisten/pengaduan') || pathname.includes('/asprak/pengaduan')) return 'asprak-complaints';
     if (pathname.startsWith('/asisten') || pathname.startsWith('/asprak')) return 'asprak-dashboard';
     if (pathname.includes('/dashboard')) return 'dashboard';
     if (pathname.includes('/hasil-role')) return 'hasil-role';
@@ -258,6 +260,7 @@ function renderApp() {
         'practitioner-project': 'SIPAD — Hasil Pengacakan & Proyek',
         'asprak-dashboard': 'SIPAD — Asisten Praktikum',
         'asprak-project': 'SIPAD — Input Proyek Asprak',
+        'asprak-complaints': 'SIPAD — Daftar Aduan Asprak',
         'asprak-complaint': 'SIPAD — Detail Pengaduan Asprak',
     };
     if (roleTitleMap[state.activeTab]) {
@@ -788,7 +791,7 @@ async function loadActiveTabData(force = false) {
         await loadDosenData(force);
         const targetId = state.dosen.detailComplaint?.id || state.initialComplaintId;
         if (targetId) await loadDosenComplaintById(targetId);
-    } else if (state.activeTab === 'asprak-dashboard' || state.activeTab === 'asprak-project') {
+    } else if (state.activeTab === 'asprak-dashboard' || state.activeTab === 'asprak-project' || state.activeTab === 'asprak-complaints') {
         await loadAsprakData(force);
     } else if (state.activeTab === 'asprak-complaint') {
         await loadAsprakData(force);
@@ -1283,6 +1286,13 @@ document.addEventListener('change', async (event) => {
 
     if (action === 'practitioner-toggle-override') {
         state.practitioner.overrideEnabled = Boolean(target.checked);
+        if (target.checked && !state.practitioner.detail?.evaluation?.is_overridden) {
+            state.practitioner.overrideRole1Id = null;
+        } else if (!target.checked && state.practitioner.detail) {
+            const evalData = state.practitioner.detail.evaluation || {};
+            const st = state.practitioner.detail.student || {};
+            state.practitioner.overrideRole1Id = evalData.final_role_id || st.role_1?.id || null;
+        }
         state.practitioner.openRoleDropdown = null;
         renderApp();
         return;
@@ -1290,6 +1300,13 @@ document.addEventListener('change', async (event) => {
 
     if (action === 'dosen-toggle-override') {
         state.dosen.overrideEnabled = Boolean(target.checked);
+        if (target.checked && !state.dosen.studentDetail?.evaluation?.is_overridden) {
+            state.dosen.overrideRole1Id = null;
+        } else if (!target.checked && state.dosen.studentDetail) {
+            const evalData = state.dosen.studentDetail.evaluation || {};
+            const st = state.dosen.studentDetail.student || {};
+            state.dosen.overrideRole1Id = evalData.final_role_id || st.role_1?.id || null;
+        }
         state.dosen.openRoleDropdown = null;
         renderApp();
         return;
@@ -1670,6 +1687,16 @@ document.addEventListener('click', async (event) => {
             break;
 
         case 'go-skillset':
+            if (state.profiling.config.is_registration_open === false) {
+                state.modal = {
+                    type: 'alert',
+                    title: 'Di Luar Jadwal Pendaftaran',
+                    subtitle: state.profiling.config.registration_window_message || 'Sistem belum mengizinkan pengisian profiling di luar jadwal pendaftaran.',
+                    buttonLabel: 'Siyapp',
+                };
+                renderApp();
+                break;
+            }
             if (!state.profiling.form.role_1_id) {
                 state.modal = {
                     type: 'alert',
@@ -1712,6 +1739,16 @@ document.addEventListener('click', async (event) => {
         }
 
         case 'submit-profile-check': {
+            if (state.profiling.config.is_registration_open === false) {
+                state.modal = {
+                    type: 'alert',
+                    title: 'Di Luar Jadwal Pendaftaran',
+                    subtitle: state.profiling.config.registration_window_message || 'Sistem belum mengizinkan pengisian profiling di luar jadwal pendaftaran.',
+                    buttonLabel: 'Siyapp',
+                };
+                renderApp();
+                break;
+            }
             const missing = validateBeforeSavingProfile();
             if (missing.length > 0) {
                 state.modal = {
@@ -2034,6 +2071,11 @@ document.addEventListener('click', async (event) => {
             await navigateToTab('asprak-dashboard');
             break;
 
+        case 'asprak-back-complaints':
+            state.modal = null;
+            await navigateToTab('asprak-complaints');
+            break;
+
         // --- Mobile Navigation & Back Actions ---
         case 'mobile-back': {
             const tab = state.activeTab;
@@ -2066,7 +2108,7 @@ document.addEventListener('click', async (event) => {
                 break;
             }
             if (tab === 'asprak-complaint') {
-                await navigateToTab('asprak-dashboard');
+                await navigateToTab('asprak-complaints');
                 break;
             }
             if (tab === 'asprak-project') {
@@ -2266,21 +2308,27 @@ document.addEventListener('click', async (event) => {
 
         case 'practitioner-save-detail':
             if (state.practitioner.overrideEnabled && !state.practitioner.detail?.evaluation?.is_locked) {
-                if (!state.practitioner.overrideRole1Id) {
+                const st = state.practitioner.detail?.student || {};
+                const ev = state.practitioner.detail?.evaluation || {};
+                const currentFinalRoleId = ev.final_role_id ? Number(ev.final_role_id) : null;
+                const chosenRole1Id = state.practitioner.overrideRole1Id ? Number(state.practitioner.overrideRole1Id) : null;
+                const currentRole2Id = st.role_2?.id ? Number(st.role_2.id) : null;
+                const chosenRole2Id = state.practitioner.overrideRole2Id ? Number(state.practitioner.overrideRole2Id) : null;
+                const role2Changed = chosenRole2Id !== currentRole2Id;
+
+                if (!chosenRole1Id || (currentFinalRoleId !== null && chosenRole1Id === currentFinalRoleId && !role2Changed)) {
                     state.modal = {
                         type: 'green-alert',
                         title: 'Role Baru Belum Dipilih',
-                        subtitle: 'Pilih role baru terlebih dahulu sebelum menyimpan override.',
+                        subtitle: 'Pilih role baru yang berbeda dari final role saat ini sebelum menyimpan override.',
                         buttonLabel: 'Oke',
                     };
                     renderApp();
                     break;
                 }
-                const st = state.practitioner.detail?.student || {};
-                const ev = state.practitioner.detail?.evaluation || {};
                 const prevRole = ev.final_role || st.role_1;
                 const recRole = ev.recommended_role;
-                const r = state.practitioner.roles.find((rl) => Number(rl.id) === Number(state.practitioner.overrideRole1Id));
+                const r = state.practitioner.roles.find((rl) => Number(rl.id) === chosenRole1Id);
                 const scoreVal = ev.recommended_score ?? ev.score_role_1;
                 state.modal = {
                     type: 'confirm-override',
@@ -2449,21 +2497,27 @@ document.addEventListener('click', async (event) => {
 
         case 'dosen-save-detail':
             if (state.dosen.overrideEnabled && !state.dosen.studentDetail?.evaluation?.is_locked) {
-                if (!state.dosen.overrideRole1Id) {
+                const st = state.dosen.studentDetail?.student || {};
+                const ev = state.dosen.studentDetail?.evaluation || {};
+                const currentFinalRoleId = ev.final_role_id ? Number(ev.final_role_id) : null;
+                const chosenRole1Id = state.dosen.overrideRole1Id ? Number(state.dosen.overrideRole1Id) : null;
+                const currentRole2Id = st.role_2?.id ? Number(st.role_2.id) : null;
+                const chosenRole2Id = state.dosen.overrideRole2Id ? Number(state.dosen.overrideRole2Id) : null;
+                const role2Changed = chosenRole2Id !== currentRole2Id;
+
+                if (!chosenRole1Id || (currentFinalRoleId !== null && chosenRole1Id === currentFinalRoleId && !role2Changed)) {
                     state.modal = {
                         type: 'green-alert',
                         title: 'Role Baru Belum Dipilih',
-                        subtitle: 'Pilih role baru terlebih dahulu sebelum menyimpan override.',
+                        subtitle: 'Pilih role baru yang berbeda dari final role saat ini sebelum menyimpan override.',
                         buttonLabel: 'Oke',
                     };
                     renderApp();
                     break;
                 }
-                const st = state.dosen.studentDetail?.student || {};
-                const ev = state.dosen.studentDetail?.evaluation || {};
                 const prevRole = ev.final_role || st.role_1;
                 const recRole = ev.recommended_role;
-                const r = state.dosen.roles.find((rl) => Number(rl.id) === Number(state.dosen.overrideRole1Id));
+                const r = state.dosen.roles.find((rl) => Number(rl.id) === chosenRole1Id);
                 const scoreVal = ev.recommended_score ?? ev.score_role_1;
                 state.modal = {
                     type: 'confirm-override',
@@ -4042,7 +4096,17 @@ async function executeDosenAddSkill() {
     const holder = isPage ? state.dosen.skillsPage : state.dosen.skillsModal;
     const name = String(holder.newSkillName || '').trim();
     const roleId = holder.roleId || state.dosen.roles[0]?.id;
-    if (!name || !roleId) return;
+    if (!roleId) return;
+    if (!name) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Nama Skillset Kosong',
+            subtitle: 'Nama skillset wajib diisi terlebih dahulu sebelum menyimpan.',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
 
     holder.saving = true;
     renderApp();
@@ -4068,7 +4132,17 @@ async function executeDosenUpdateSkill() {
     const skillId = sp.editingSkillId;
     const name = String(sp.editingSkillName || '').trim();
     const roleId = sp.editingRoleId;
-    if (!skillId || !name) return;
+    if (!skillId) return;
+    if (!name) {
+        state.modal = {
+            type: 'green-alert',
+            title: 'Nama Skillset Kosong',
+            subtitle: 'Nama skillset tidak boleh kosong.',
+            buttonLabel: 'Oke',
+        };
+        renderApp();
+        return;
+    }
 
     sp.saving = true;
     renderApp();

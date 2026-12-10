@@ -393,7 +393,9 @@ class EvaluationController extends Controller
      */
     public function override(Request $request, int $userId): JsonResponse
     {
-        $student = User::where('user_role', UserRole::Student->value)->find($userId);
+        $student = User::where('user_role', UserRole::Student->value)
+            ->with('studentProfile')
+            ->find($userId);
         if (! $student) {
             return response()->json([
                 'status' => 'error',
@@ -417,6 +419,29 @@ class EvaluationController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Evaluasi peran mahasiswa telah dikunci dan tidak dapat di-override.',
+            ], 422);
+        }
+
+        $incomingFinalRoleId = (int) $validated['final_role_id'];
+        $currentFinalRoleId = $evaluation->final_role_id !== null ? (int) $evaluation->final_role_id : null;
+        $role2Changed = false;
+        if ($request->has('role_2_id')) {
+            $incomingRole2Id = ($validated['role_2_id'] ?? null)
+                ? ((int) $validated['role_2_id'] !== $incomingFinalRoleId ? (int) $validated['role_2_id'] : null)
+                : null;
+            $currentRole2Id = $student->studentProfile?->role_2_id !== null
+                ? (int) $student->studentProfile->role_2_id
+                : null;
+            $role2Changed = $incomingRole2Id !== $currentRole2Id;
+        }
+
+        if ($currentFinalRoleId !== null && $incomingFinalRoleId === $currentFinalRoleId && ! $role2Changed) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pilih role baru yang berbeda dari final role saat ini untuk melakukan override.',
+                'errors' => [
+                    'final_role_id' => ['Pilih role baru yang berbeda dari final role saat ini untuk melakukan override.'],
+                ],
             ], 422);
         }
 
