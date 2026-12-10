@@ -38,6 +38,7 @@ class StudentProfilingController extends Controller
         $allowRole2 = ! $isBypass;
 
         $isLocked = (bool) ($user->evaluation?->is_locked ?? false);
+        $registrationWindow = $this->evaluateRegistrationWindow($allSettings);
 
         $selectedSkillIds = $profile ? $profile->skills()->pluck('skills.id')->toArray() : [];
 
@@ -62,6 +63,12 @@ class StudentProfilingController extends Controller
                     'allow_role_2' => $allowRole2,
                     'role_2_status' => $isBypass ? 'disabled' : ($isRole2Required ? 'required' : 'optional'),
                     'is_locked' => $isLocked,
+                    'is_registration_open' => $registrationWindow['is_open'],
+                    'registration_window_status' => $registrationWindow['status'],
+                    'registration_window_message' => $registrationWindow['message'],
+                    'registration_timeline' => $allSettings['registration_timeline'] ?? null,
+                    'registration_start_date' => $allSettings['registration_start_date'] ?? null,
+                    'registration_end_date' => $allSettings['registration_end_date'] ?? null,
                 ],
                 'current_profile' => $currentProfile,
                 'roles' => RoleResource::collection($roles),
@@ -85,6 +92,16 @@ class StudentProfilingController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Form profiling telah dikunci oleh dosen pengampu dan tidak dapat diubah.',
+            ], 422);
+        }
+
+        // 1b. Validation: Reject if outside configured registration schedule
+        $allSettings = AppSetting::all()->pluck('value', 'key')->toArray();
+        $registrationWindow = $this->evaluateRegistrationWindow($allSettings);
+        if (! $registrationWindow['is_open']) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $registrationWindow['message'],
             ], 422);
         }
 
@@ -134,7 +151,6 @@ class StudentProfilingController extends Controller
             }
             $role2Id = null;
         } else {
-            $allSettings = AppSetting::all()->pluck('value', 'key')->toArray();
             $rawRole2 = $allSettings['is_role_2_required'] ?? $allSettings['is_role_2_mandatory'] ?? 'false';
             $isRole2Required = in_array(strtolower((string) $rawRole2), ['true', '1', 'wajib', 'yes'], true);
 
@@ -438,6 +454,65 @@ class StudentProfilingController extends Controller
         }
 
         return Storage::disk('local')->response($storagePath);
+    }
+
+    /**
+     * Evaluate whether student profiling registration is currently open based on app_settings.
+     *
+     * @param  array<string, string>  $allSettings
+     * @return array{is_open: bool, status: string, message: ?string}
+     */
+    protected function evaluateRegistrationWindow(array $allSettings): array
+    {
+        $status = strtolower(trim((string) ($allSettings['registration_status'] ?? 'open')));
+        if ($status === 'closed') {
+            return [
+                'is_open' => false,
+                'status' => 'closed',
+                'message' => 'Pendaftaran profiling saat ini sedang ditutup oleh dosen pengampu.',
+            ];
+        }
+
+        $timeline = trim((string) ($allSettings['registration_timeline'] ?? ''));
+        $parseIsoDate = static function (?string $value): ?string {
+            $trimmed = trim((string) $value);
+            if ($trimmed === '') {
+                return null;
+            }
+            $dt = \DateTime::createFromFormat('Y-m-d', $trimmed);
+
+            return ($dt && $dt->format('Y-m-d') === $trimmed) ? $trimmed : null;
+        };
+
+        $startDate = $parseIsoDate($allSettings['registration_start_date'] ?? null);
+        $endDate = $parseIsoDate($allSettings['registration_end_date'] ?? null);
+        $today = now()->toDateString();
+
+        if ($startDate !== null && $today < $startDate) {
+            $label = $timeline !== '' ? $timeline : $startDate;
+
+            return [
+                'is_open' => false,
+                'status' => 'not_started',
+                'message' => "Jadwal pendaftaran profiling belum dimulai ({$label}). Sistem belum mengizinkan pengisian profiling.",
+            ];
+        }
+
+        if ($endDate !== null && $today > $endDate) {
+            $label = $timeline !== '' ? $timeline : $endDate;
+
+            return [
+                'is_open' => false,
+                'status' => 'ended',
+                'message' => "Jadwal pendaftaran profiling telah berakhir ({$label}). Sistem belum mengizinkan pengisian profiling di luar jadwal.",
+            ];
+        }
+
+        return [
+            'is_open' => true,
+            'status' => 'open',
+            'message' => null,
+        ];
     }
 
     /**

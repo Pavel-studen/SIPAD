@@ -91,6 +91,14 @@ Route::get('/asprak/input-proyek', function () {
     return view('student.portal', ['initialSection' => 'asprak-project']);
 })->name('asprak.project.alias');
 
+Route::get('/asisten/pengaduan', function () {
+    return view('student.portal', ['initialSection' => 'asprak-complaints']);
+})->name('asprak.complaints');
+
+Route::get('/asprak/pengaduan', function () {
+    return view('student.portal', ['initialSection' => 'asprak-complaints']);
+})->name('asprak.complaints.alias');
+
 Route::get('/asisten/pengaduan/{id}', function (int $id) {
     return view('student.portal', [
         'initialSection' => 'asprak-complaint',

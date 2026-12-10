@@ -57,6 +57,10 @@ function renderRolePopover(roles, slot, selectedRole1Id, selectedRole2Id) {
 function renderProfileStep(state) {
     const { config, roles, form, openRoleDropdown, avatarPreview, avatarUploading } = state.profiling;
     const isLocked = Boolean(config.is_locked);
+    const isRegistrationClosed = config.is_registration_open === false;
+    const isReadOnly = isLocked || isRegistrationClosed;
+    const registrationBannerMsg = config.registration_window_message
+        || 'Jadwal pendaftaran profiling belum dimulai atau telah berakhir. Sistem belum mengizinkan pengisian profiling.';
     const isBypass = Boolean(config.is_bypass) || config.role_2_status === 'disabled';
     const isRole2Required = Boolean(config.is_role_2_required);
 
@@ -79,6 +83,11 @@ function renderProfileStep(state) {
                         ${uiIcons.lockClosed('w-4 h-4 shrink-0')}
                         <span>Form profiling telah dikunci oleh dosen pengampu. Data profil hanya dapat dilihat.</span>
                     </div>
+                ` : isRegistrationClosed ? `
+                    <div class="mb-5 border border-amber-300 bg-amber-50 rounded-[6px] px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] text-amber-800 font-medium">
+                        ${uiIcons.exclamationCircle('w-4 h-4 shrink-0')}
+                        <span>${escapeHtml(registrationBannerMsg)}</span>
+                    </div>
                 ` : ''}
 
                 <div class="flex flex-col md:flex-row items-center md:items-start gap-6 md:gap-7">
@@ -98,11 +107,11 @@ function renderProfileStep(state) {
                                 data-action="upload-avatar"
                                 accept="image/png,image/jpeg,image/webp"
                                 class="hidden"
-                                ${isLocked ? 'disabled' : ''}
+                                ${isReadOnly ? 'disabled' : ''}
                             />
                             <label
                                 for="profile-avatar-input"
-                                class="inline-flex items-center gap-2 ${isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer group'}"
+                                class="inline-flex items-center gap-2 ${isReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer group'}"
                             >
                                 <span class="bg-[#0773DF] group-hover:bg-[#0561BF] text-white rounded-[4px] px-2 py-1 inline-flex items-center justify-center transition shadow-2xs">
                                     ${uiIcons.uploadTray('w-3.5 h-3.5 text-white')}
@@ -124,7 +133,7 @@ function renderProfileStep(state) {
                                 data-input="profile-name"
                                 value="${escapeHtml(form.name)}"
                                 placeholder="Nama Kamu siapa?"
-                                ${isLocked ? 'readonly' : ''}
+                                ${isReadOnly ? 'readonly' : ''}
                                 class="w-full bg-transparent text-[12.5px] sm:text-[13px] ${form.name ? 'not-italic text-[#181C1F]' : 'italic'} placeholder:italic placeholder:text-[#5F7693] focus:outline-none"
                             />
                         </div>
@@ -144,7 +153,7 @@ function renderProfileStep(state) {
                                     data-input="profile-nim"
                                     value="${escapeHtml(form.nim)}"
                                     placeholder="Angkatan Berapa Nihh"
-                                    ${isLocked ? 'readonly' : ''}
+                                    ${isReadOnly ? 'readonly' : ''}
                                     class="w-full bg-transparent text-[12.5px] sm:text-[13px] ${form.nim ? 'not-italic text-[#181C1F]' : 'italic'} placeholder:italic placeholder:text-[#5F7693] focus:outline-none"
                                 />
                             </div>
@@ -164,9 +173,9 @@ function renderProfileStep(state) {
                                 type="button"
                                 data-action="toggle-role-dropdown"
                                 data-slot="1"
-                                ${isLocked ? 'disabled' : ''}
+                                ${isReadOnly ? 'disabled' : ''}
                                 aria-expanded="${openRoleDropdown === 1 ? 'true' : 'false'}"
-                                class="w-full flex items-center justify-between border border-[#83B9EF] hover:border-[#0773DF] rounded-[5px] bg-white h-[42px] sm:h-[38px] px-3 gap-2.5 text-left transition ${isLocked ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}"
+                                class="w-full flex items-center justify-between border border-[#83B9EF] hover:border-[#0773DF] rounded-[5px] bg-white h-[42px] sm:h-[38px] px-3 gap-2.5 text-left transition ${isReadOnly ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}"
                             >
                                 <span class="flex items-center gap-2.5 min-w-0">
                                     ${role1
@@ -201,9 +210,9 @@ function renderProfileStep(state) {
                                         type="button"
                                         data-action="toggle-role-dropdown"
                                         data-slot="2"
-                                        ${isLocked ? 'disabled' : ''}
+                                        ${isReadOnly ? 'disabled' : ''}
                                         aria-expanded="${openRoleDropdown === 2 ? 'true' : 'false'}"
-                                        class="flex-1 min-w-0 flex items-center justify-between border border-[#83B9EF] hover:border-[#0773DF] rounded-[5px] bg-white h-[42px] sm:h-[38px] px-3 gap-2 text-left transition ${isLocked ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}"
+                                        class="flex-1 min-w-0 flex items-center justify-between border border-[#83B9EF] hover:border-[#0773DF] rounded-[5px] bg-white h-[42px] sm:h-[38px] px-3 gap-2 text-left transition ${isReadOnly ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'}"
                                     >
                                         <span class="flex items-center gap-2.5 min-w-0">
                                             ${role2
@@ -221,7 +230,7 @@ function renderProfileStep(state) {
                                             </span>
                                         </span>
                                     </button>
-                                    ${role2 && !isRole2Required && !isLocked ? `
+                                    ${role2 && !isRole2Required && !isReadOnly ? `
                                         <button
                                             type="button"
                                             data-action="clear-role-2"
@@ -242,7 +251,7 @@ function renderProfileStep(state) {
                                 data-input="profile-portfolio"
                                 value="${escapeHtml(form.portfolio_link)}"
                                 placeholder="Kamu punya portofolio? Bisa banget ditambah!"
-                                ${isLocked ? 'readonly' : ''}
+                                ${isReadOnly ? 'readonly' : ''}
                                 class="w-full bg-transparent text-[12.5px] sm:text-[13px] ${form.portfolio_link ? 'not-italic text-[#181C1F]' : 'italic'} placeholder:italic placeholder:text-[#5F7693] focus:outline-none"
                             />
                         </div>
@@ -270,6 +279,11 @@ function renderProfileStep(state) {
                     ${uiIcons.lockClosed('w-4 h-4 shrink-0')}
                     <span>Form profiling telah dikunci oleh dosen pengampu. Data profil hanya dapat dilihat.</span>
                 </div>
+            ` : isRegistrationClosed ? `
+                <div class="border border-amber-300 bg-amber-50 rounded-[10px] px-3.5 py-2.5 flex items-center gap-2.5 text-[12px] text-amber-800 font-medium">
+                    ${uiIcons.exclamationCircle('w-4 h-4 shrink-0')}
+                    <span>${escapeHtml(registrationBannerMsg)}</span>
+                </div>
             ` : ''}
 
             <!-- Avatar Row -->
@@ -288,11 +302,11 @@ function renderProfileStep(state) {
                         data-action="upload-avatar"
                         accept="image/png,image/jpeg,image/webp"
                         class="hidden"
-                        ${isLocked ? 'disabled' : ''}
+                        ${isReadOnly ? 'disabled' : ''}
                     />
                     <label
                         for="profile-avatar-input-mobile"
-                        class="inline-block text-[13.5px] font-medium text-[#0773DF] ${isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:opacity-75'}"
+                        class="inline-block text-[13.5px] font-medium text-[#0773DF] ${isReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:opacity-75'}"
                     >
                         ${avatarUploading ? 'Mengunggah foto...' : 'Upload Your Best Look!'}
                     </label>
@@ -308,7 +322,7 @@ function renderProfileStep(state) {
                         data-input="profile-name"
                         value="${escapeHtml(form.name)}"
                         placeholder="Nama Kamu siapa?"
-                        ${isLocked ? 'readonly' : ''}
+                        ${isReadOnly ? 'readonly' : ''}
                         class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
                     />
                 </div>
@@ -331,7 +345,7 @@ function renderProfileStep(state) {
                         data-input="profile-nim"
                         value="${escapeHtml(form.nim)}"
                         placeholder="21/471001/SV/19001"
-                        ${isLocked ? 'readonly' : ''}
+                        ${isReadOnly ? 'readonly' : ''}
                         class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
                     />
                 </div>
@@ -352,9 +366,9 @@ function renderProfileStep(state) {
                     type="button"
                     data-action="toggle-role-dropdown"
                     data-slot="1"
-                    ${isLocked ? 'disabled' : ''}
+                    ${isReadOnly ? 'disabled' : ''}
                     aria-expanded="${openRoleDropdown === 1 ? 'true' : 'false'}"
-                    class="w-full flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isLocked ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
+                    class="w-full flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isReadOnly ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
                 >
                     <span class="text-[14px] ${role1 ? 'text-[#486284] font-medium' : 'text-[#7C93AE]'} truncate">
                         ${role1 ? escapeHtml(roleShortLabel(role1.code, role1.name)) : 'Pilih Role Utama'}
@@ -382,9 +396,9 @@ function renderProfileStep(state) {
                             type="button"
                             data-action="toggle-role-dropdown"
                             data-slot="2"
-                            ${isLocked ? 'disabled' : ''}
+                            ${isReadOnly ? 'disabled' : ''}
                             aria-expanded="${openRoleDropdown === 2 ? 'true' : 'false'}"
-                            class="flex-1 min-w-0 flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isLocked ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
+                            class="flex-1 min-w-0 flex items-center justify-between border-[1.5px] border-[#0773DF] rounded-[10px] bg-white min-h-[46px] px-3.5 text-left ${isReadOnly ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}"
                         >
                             <span class="text-[14px] ${role2 ? 'text-[#486284] font-medium' : 'text-[#7C93AE]'} truncate">
                                 ${role2 ? escapeHtml(roleShortLabel(role2.code, role2.name)) : 'Pilih Role Kedua'}
@@ -393,7 +407,7 @@ function renderProfileStep(state) {
                                 ${uiIcons.chevronDown('w-4 h-4')}
                             </span>
                         </button>
-                        ${role2 && !isRole2Required && !isLocked ? `
+                        ${role2 && !isRole2Required && !isReadOnly ? `
                             <button
                                 type="button"
                                 data-action="clear-role-2"
@@ -415,7 +429,7 @@ function renderProfileStep(state) {
                         data-input="profile-portfolio"
                         value="${escapeHtml(form.portfolio_link)}"
                         placeholder="https://github.com/..."
-                        ${isLocked ? 'readonly' : ''}
+                        ${isReadOnly ? 'readonly' : ''}
                         class="w-full bg-transparent text-[#486284] placeholder:text-[#7C93AE] focus:outline-none"
                     />
                     <span class="bg-[#0773DF] text-white rounded-[6px] px-2.5 py-1.5 inline-flex items-center justify-center shrink-0">
@@ -441,6 +455,8 @@ function renderProfileStep(state) {
 function renderSkillsetStep(state) {
     const { config, roles, form, activeSkillRoleSlot, submitting } = state.profiling;
     const isLocked = Boolean(config.is_locked);
+    const isRegistrationClosed = config.is_registration_open === false;
+    const isReadOnly = isLocked || isRegistrationClosed;
     const role1 = roles.find((r) => Number(r.id) === Number(form.role_1_id)) || null;
     const role2 = !config.is_bypass && config.role_2_status !== 'disabled'
         ? roles.find((r) => Number(r.id) === Number(form.role_2_id)) || null
@@ -523,13 +539,13 @@ function renderSkillsetStep(state) {
                                     ${group.skills.map((skill) => {
                                         const checked = form.skill_ids.has(Number(skill.id));
                                         return `
-                                            <label class="flex items-center gap-2.5 min-h-[38px] sm:min-h-[28px] select-none ${isLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer group'}">
+                                            <label class="flex items-center gap-2.5 min-h-[38px] sm:min-h-[28px] select-none ${isReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer group'}">
                                                 <input
                                                     type="checkbox"
                                                     data-action="toggle-skill"
                                                     data-skill-id="${skill.id}"
                                                     ${checked ? 'checked' : ''}
-                                                    ${isLocked ? 'disabled' : ''}
+                                                    ${isReadOnly ? 'disabled' : ''}
                                                     class="sr-only"
                                                 />
                                                 <span class="w-[20px] h-[20px] sm:w-[18px] sm:h-[18px] rounded-[4px] border shrink-0 flex items-center justify-center transition ${checked
@@ -555,7 +571,7 @@ function renderSkillsetStep(state) {
                     <button
                         type="button"
                         data-action="submit-profile-check"
-                        ${isLocked || submitting ? 'disabled' : ''}
+                        ${isReadOnly || submitting ? 'disabled' : ''}
                         class="bg-[#308242] hover:bg-[#256834] disabled:opacity-55 text-white font-semibold text-[12.5px] min-w-[120px] min-h-[42px] sm:min-h-[34px] px-5 rounded-[5px] transition shadow-xs cursor-pointer"
                     >
                         ${submitting ? 'Menyimpan...' : 'Simpannn!!'}
@@ -565,7 +581,7 @@ function renderSkillsetStep(state) {
                         type="button"
                         data-action="clear-role-skills"
                         data-role-id="${activeRole?.id || ''}"
-                        ${isLocked || submitting ? 'disabled' : ''}
+                        ${isReadOnly || submitting ? 'disabled' : ''}
                         class="bg-[#9EA2AE] hover:bg-[#858A98] disabled:opacity-55 text-white font-semibold text-[12.5px] min-w-[120px] min-h-[42px] sm:min-h-[34px] px-5 rounded-[5px] transition shadow-xs cursor-pointer"
                     >
                         Clear
@@ -638,13 +654,13 @@ function renderSkillsetStep(state) {
                                 ${group.skills.map((skill) => {
                                     const checked = form.skill_ids.has(Number(skill.id));
                                     return `
-                                        <label class="flex items-center gap-3 px-4 py-3.5 select-none ${isLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer active:bg-[#F3F8FE]'}">
+                                        <label class="flex items-center gap-3 px-4 py-3.5 select-none ${isReadOnly ? 'cursor-not-allowed opacity-75' : 'cursor-pointer active:bg-[#F3F8FE]'}">
                                             <input
                                                 type="checkbox"
                                                 data-action="toggle-skill"
                                                 data-skill-id="${skill.id}"
                                                 ${checked ? 'checked' : ''}
-                                                ${isLocked ? 'disabled' : ''}
+                                                ${isReadOnly ? 'disabled' : ''}
                                                 class="sr-only"
                                             />
                                             <span class="w-[22px] h-[22px] rounded-[5px] border-[1.5px] shrink-0 flex items-center justify-center transition ${checked
@@ -669,7 +685,7 @@ function renderSkillsetStep(state) {
                 <button
                     type="button"
                     data-action="submit-profile-check"
-                    ${isLocked || submitting ? 'disabled' : ''}
+                    ${isReadOnly || submitting ? 'disabled' : ''}
                     class="flex-1 min-h-[46px] bg-[#0773DF] active:bg-[#0558B0] disabled:opacity-55 text-white font-semibold text-[14.5px] rounded-[10px] shadow-xs transition cursor-pointer"
                 >
                     ${submitting ? 'Menyimpan...' : 'Simpan'}
@@ -678,7 +694,7 @@ function renderSkillsetStep(state) {
                     type="button"
                     data-action="clear-role-skills"
                     data-role-id="${activeRole?.id || ''}"
-                    ${isLocked || submitting ? 'disabled' : ''}
+                    ${isReadOnly || submitting ? 'disabled' : ''}
                     class="px-5 min-h-[46px] text-[#0773DF] font-semibold text-[14px] rounded-[10px] active:bg-[#EDF5FE] disabled:opacity-55 cursor-pointer"
                 >
                     Clear

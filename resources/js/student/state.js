@@ -26,6 +26,10 @@ export const state = {
             allow_role_2: true,
             role_2_status: 'optional',
             is_locked: false,
+            is_registration_open: true,
+            registration_window_status: 'open',
+            registration_window_message: null,
+            registration_timeline: null,
         },
         roles: [],
         step: 'profile', // 'profile' | 'skillset'

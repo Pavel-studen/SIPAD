@@ -77,7 +77,7 @@ class AuthSSOTest extends TestCase
     }
 
     /**
-     * Test callback rejects non-mail.ugm.ac.id email domains.
+     * Test callback rejects non-UGM email domains.
      */
     public function test_callback_rejects_non_ugm_domain(): void
     {
@@ -95,13 +95,13 @@ class AuthSSOTest extends TestCase
         $response->assertStatus(403)
             ->assertJson([
                 'status' => 'error',
-                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id yang diizinkan untuk login.',
+                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id atau @ugm.ac.id yang diizinkan untuk login.',
             ]);
 
-        // 2. Domain ugm.ac.id without mail. prefix
+        // 2. Non-UGM yahoo domain
         $this->mockGoogleUser([
             'id' => 'google-223',
-            'email' => 'someone@ugm.ac.id',
+            'email' => 'someone@yahoo.com',
             'email_verified' => true,
         ]);
 
@@ -112,7 +112,7 @@ class AuthSSOTest extends TestCase
         $response2->assertStatus(403)
             ->assertJson([
                 'status' => 'error',
-                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id yang diizinkan untuk login.',
+                'message' => 'Akses ditolak, hanya email dengan domain @mail.ugm.ac.id atau @ugm.ac.id yang diizinkan untuk login.',
             ]);
     }
 

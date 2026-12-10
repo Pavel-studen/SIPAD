@@ -79,7 +79,9 @@ function renderPaginationControls(currentPage, lastPage, actionName) {
 function renderOverrideDropdown(scope, slot, selectedRoleId, roles, openSlot) {
     const isOpen = openSlot === slot;
     const selectedRole = roles.find((r) => Number(r.id) === Number(selectedRoleId));
-    const displayLabel = selectedRole ? roleCompactCode(selectedRole.code, selectedRole.name) : `Role ${slot}`;
+    const displayLabel = selectedRole
+        ? roleCompactCode(selectedRole.code, selectedRole.name)
+        : (slot === 1 ? 'Pilih Role Baru' : 'Role 2 (Opsional)');
 
     const menuItems = roles.map((r) => {
         const isCurrent = Number(r.id) === Number(selectedRoleId);
@@ -269,6 +271,12 @@ function renderDetailPanelBody({
                         ${!isLocked ? `<button type="button" data-action="${scope}-reset-role" class="font-bold underline cursor-pointer shrink-0">Reset</button>` : ''}
                     </div>
                 ` : ''}
+                ${hasEvaluation && evalData.score_role_1 !== null && evalData.score_role_1 !== undefined ? `
+                    <div class="flex flex-wrap items-center gap-3 text-[11px] text-[#5F7693] bg-[#F8FCFA] border border-[#E2F3E7] rounded-[4px] px-2.5 py-1.5 tabular-nums">
+                        <span>Skor Role 1: <strong class="text-[#1E293B]">${Number(evalData.score_role_1).toFixed(1)}</strong></span>
+                        ${evalData.score_role_2 !== null && evalData.score_role_2 !== undefined ? `<span>Skor Role 2: <strong class="text-[#1E293B]">${Number(evalData.score_role_2).toFixed(1)}</strong></span>` : ''}
+                    </div>
+                ` : ''}
             </div>
 
             <div class="space-y-2.5">
@@ -439,7 +447,9 @@ export function renderGreenStudentDirectory({
 
     const mobileCards = rows.length > 0
         ? rows.map((row) => {
-            const score = Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0));
+            const hasRowEval = (row.recommended_score !== null && row.recommended_score !== undefined)
+                || (row.score_role_1 !== null && row.score_role_1 !== undefined);
+            const score = hasRowEval ? Math.round(Number(row.recommended_score ?? row.score_role_1 ?? 0)) : null;
             const role1Label = row.final_role ? shortRoleName(row.final_role) : (row.role_1 ? shortRoleName(row.role_1) : '-');
             const role2Label = row.role_2 ? shortRoleName(row.role_2) : '-';
             const evalStatus = resolveEvaluationStatus(row);
@@ -475,7 +485,7 @@ export function renderGreenStudentDirectory({
                     <div class="flex items-center justify-between gap-3 pt-0.5">
                         <div>
                             <p class="text-[10.5px] text-[#5F7693]">Score</p>
-                            <p class="text-[17px] font-bold text-[#308242] tabular-nums leading-tight">${score}<span class="text-[13px]">/100</span></p>
+                            <p class="text-[17px] font-bold text-[#308242] tabular-nums leading-tight">${score !== null ? `${score}<span class="text-[13px]">/100</span>` : '<span class="text-[14px] text-[#94A3B8]">-</span>'}</p>
                         </div>
                         <button
                             type="button"

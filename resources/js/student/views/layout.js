@@ -221,6 +221,10 @@ export function renderHeader(state) {
                 ${uiIcons.userOutline('w-4 h-4 text-[#308242]')}
                 <span>Daftar Tim</span>
             </button>
+            <button type="button" data-action="nav-tab" data-tab="asprak-complaints" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
+                ${uiIcons.fileText('w-4 h-4 text-[#308242]')}
+                <span>Pengaduan</span>
+            </button>
             <button type="button" data-action="asprak-go-project" class="w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] font-medium text-[#486284] ${hoverBg} transition border-b ${rowBorder} min-h-[42px] cursor-pointer">
                 ${uiIcons.docEdit('w-4 h-4 text-[#308242]')}
                 <span>Input Proyek</span>
@@ -603,8 +607,9 @@ function renderPractitionerBottomNav(items, activeTab) {
 
 function renderAsprakBottomNav(activeTab) {
     const items = [
-        { id: 'asprak-dashboard', label: 'Tim Bimbingan', alsoMatches: ['asprak-complaint'] },
+        { id: 'asprak-dashboard', label: 'Tim Bimbingan' },
         { id: 'asprak-project', label: 'Input Proyek' },
+        { id: 'asprak-complaints', label: 'Pengaduan', alsoMatches: ['asprak-complaint'] },
     ];
 
     const desktopButtons = items
@@ -653,7 +658,7 @@ function renderAsprakBottomNav(activeTab) {
         </nav>
 
         <nav aria-label="Navigasi Asisten Praktikum Mobile" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#72C384] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_14px_rgba(48,130,66,0.08)]">
-            <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
+            <div class="grid grid-cols-3 gap-1.5 max-w-md mx-auto">
                 ${mobileButtons}
             </div>
         </nav>

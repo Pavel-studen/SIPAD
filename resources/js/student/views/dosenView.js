@@ -25,6 +25,7 @@ function countRoleQuotaTables(evaluations = []) {
 
     for (const ev of evaluations) {
         if (ev.is_bypass) continue;
+        if (!ev.has_evaluation && ev.score_role_1 == null && !ev.final_role) continue;
         const code = String(ev.final_role?.code || ev.recommended_role?.code || ev.role_1?.code || '').toUpperCase();
         if (!groups[code]) continue;
         const score = Number(ev.recommended_score ?? ev.score_role_1 ?? 0);
@@ -33,6 +34,8 @@ function countRoleQuotaTables(evaluations = []) {
             name: ev.name || ev.email || 'Mahasiswa',
             nim: ev.nim || '-',
             score,
+            scoreRole1: ev.score_role_1,
+            scoreRole2: ev.score_role_2,
         });
     }
 
@@ -65,8 +68,9 @@ function renderRoleResultCard(group, quota, isExpanded) {
                         <span class="font-medium text-[#1E293B]">${escapeHtml(r.name)}</span>
                         <span class="text-[11px] text-[#64748B] ml-1 tabular-nums">(${escapeHtml(r.nim)})</span>
                     </td>
-                    <td class="py-2 px-3 text-[11.5px] font-semibold text-[#334155] text-right whitespace-nowrap tabular-nums w-[66px]">
-                        ${Number(r.score || 0).toFixed(1)}
+                    <td class="py-2 px-3 text-[11.5px] font-semibold text-[#334155] text-right whitespace-nowrap tabular-nums w-[108px]">
+                        <div>${Number(r.score || 0).toFixed(1)}</div>
+                        ${r.scoreRole1 != null && r.scoreRole2 != null ? `<div class="text-[10px] font-normal text-[#64748B]">R1: ${Number(r.scoreRole1).toFixed(1)} • R2: ${Number(r.scoreRole2).toFixed(1)}</div>` : ''}
                     </td>
                     <td class="py-2 px-3 text-center w-[112px]">
                         ${inQuota
@@ -94,7 +98,10 @@ function renderRoleResultCard(group, quota, isExpanded) {
                     <p class="text-[13px] font-bold text-[#181C1F]">${escapeHtml(r.name)} <span class="font-normal text-[#5F7693] text-[11.5px]">(${escapeHtml(r.nim)})</span></p>
                     <p class="text-[11.5px] text-[#5F7693]">No ${rank} • Peringkat ${rank}</p>
                     <div class="flex items-center justify-between gap-2 pt-0.5">
-                        <span class="text-[12.5px] font-bold text-[#308242] tabular-nums">Skor ${Number(r.score || 0).toFixed(1)}</span>
+                        <div>
+                            <span class="text-[12.5px] font-bold text-[#308242] tabular-nums">Skor ${Number(r.score || 0).toFixed(1)}</span>
+                            ${r.scoreRole1 != null && r.scoreRole2 != null ? `<span class="block text-[10.5px] text-[#5F7693] tabular-nums">R1: ${Number(r.scoreRole1).toFixed(1)} • R2: ${Number(r.scoreRole2).toFixed(1)}</span>` : ''}
+                        </div>
                         <span class="text-[11px] font-semibold ${inQuota ? 'text-[#14532D]' : 'text-[#5F7693]'}">
                             ${inQuota ? 'Masuk Kuota' : 'Di Luar Kuota'}
                         </span>
@@ -1336,7 +1343,7 @@ function renderSkillsManagementTab(state) {
                 </div>
             `;
         }).join('')
-        : '<p class="text-[13px] text-center text-[#64748B] py-6">Tidak ada skillset untuk ditampilkan.</p>';
+        : `<p class="text-[13px] text-center text-[#64748B] py-6">${q ? 'Tidak ada skillset yang cocok dengan pencarian.' : 'Belum ada skillset pada role ini.'}</p>`;
 
     return `
         <div class="w-full max-w-[820px] mx-auto space-y-5 relative z-10 pb-6">

@@ -8,6 +8,7 @@ import {
 } from '../utils.js';
 import {
     renderGreenComplaintDetail,
+    renderGreenComplaintsList,
     renderGreenTeamResults,
     renderTeamAddMemberPanel,
     renderTeamRoleMemberGroups,
@@ -254,12 +255,20 @@ function renderAsprakDashboard(state) {
 }
 
 export function renderAsprakView(state) {
+    if (state.activeTab === 'asprak-complaints') {
+        return renderGreenComplaintsList(
+            state.asprak.complaints,
+            state.asprak.loading && !state.asprak.loaded,
+            'asprak-open-complaint'
+        );
+    }
+
     if (state.activeTab === 'asprak-complaint') {
         return renderGreenComplaintDetail(
             state.asprak.detailComplaint,
             state.asprak.detailComplaintLoading,
             {
-                backAction: 'asprak-back-dashboard',
+                backAction: 'asprak-back-complaints',
                 reviewAction: 'asprak-review-complaint',
                 reviewingId: state.asprak.reviewingId,
             }
